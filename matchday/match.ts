@@ -12,6 +12,15 @@ const menus = ['home','away'].map(id=>el<HTMLSelectElement>(id));
 menus.forEach(menu=>clubs.forEach((club,i)=>menu.add(new Option(club.name,String(i)))));
 menus[1].selectedIndex=1;
 const hud=el('hud'), back=el<HTMLButtonElement>('back'), setup=el<HTMLFormElement>('setup');
+function previewKits(){
+    ['hk','ak'].forEach((id,i)=>{
+      const club=clubs[menus[i].selectedIndex];
+      const kit=club.kits[el<HTMLSelectElement>(id).selectedIndex];
+      el(i===0?'homeShirt':'awayShirt').style.setProperty('--kit','#'+kit.toString(16).padStart(6,'0'));
+    });
+}
+setup.addEventListener('change',previewKits);
+previewKits();
 const lineup=[[4,32],[22,9],[18,24],[18,40],[22,55],[42,12],[38,31],[42,50],[65,10],[56,32],[65,54]];
 const clamp=Phaser.Math.Clamp;
 const distance=(a:{x:number,y:number},b:{x:number,y:number})=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -51,7 +60,7 @@ class Match extends Phaser.Scene {
     this.names=[clubs[a].name,clubs[b].name];
     this.colors=[clubs[a].kits[el<HTMLSelectElement>('hk').selectedIndex],clubs[b].kits[el<HTMLSelectElement>('ak').selectedIndex]];
     this.timePlayed=0;this.half=1;this.goals=[0,0];this.active=true;this.keys.clear();
-    setup.hidden=true;setup.style.display='none';back.hidden=false;this.restart(0);
+    document.body.classList.add('playing');setup.hidden=true;setup.style.display='none';back.hidden=false;this.restart(0);
   }
   direction(side:number){return (side===0?1:-1)*(this.half===1?1:-1)}
   restart(side:number){
@@ -152,16 +161,27 @@ class Match extends Phaser.Scene {
     this.draw();
   }
   draw(){
-    const g=this.gfx;g.clear();const project=(x:number,y:number)=>({x:500+(x-50)*(8+y*.033)-(this.ball.x-50)*1.4,y:52+y*6});
+    const g=this.gfx;g.clear();const project=(x:number,y:number)=>({x:500+(x-50)*(13+y*.05)-(this.ball.x-50)*9.3,y:52+y*6});
     const line=(x:number,y:number,u:number,v:number)=>{const a=project(x,y),b=project(u,v);g.lineBetween(a.x,a.y,b.x,b.y)};
     for(let i=0;i<10;i++){g.fillStyle(i%2?0x247349:0x298151);g.fillPoints([project(i*10,0),project(i*10+10,0),project(i*10+10,64),project(i*10,64)],true)}
+    g.fillStyle(0x29352d);g.fillRect(0,0,1000,34);
+    for(let row=0;row<3;row++)for(let n=0;n<106;n++){
+      g.fillStyle([0x889980,0x586a64,0x859390,0xa6ac84][(n*7+row*3)%4]);
+      g.fillRect(n*10+row%2*4,3+row*9,4,4);
+    }
+    g.fillStyle(0x8af648);g.fillRect(0,32,1000,4);
     g.lineStyle(2,0xe4f3dc);line(0,0,100,0);line(0,64,100,64);line(50,0,50,64);
     for(const x of [0,100]){const d=x===0?1:-1;line(x,0,x,64);line(x,13,x+d*16,13);line(x+d*16,13,x+d*16,51);line(x+d*16,51,x,51);line(x,27,x-d,27);line(x-d,27,x-d,37);line(x-d,37,x,37)}
-    const mid=project(50,32);g.strokeEllipse(mid.x,mid.y,145,94);
+    const mid=project(50,32);g.strokeEllipse(mid.x,mid.y,238,94);
     for(const p of [...this.players].sort((a,b)=>a.y-b.y)){
       const {x,y}=project(p.x,p.y);g.fillStyle(0x12281d,.45);g.fillEllipse(x,y,15,5);g.fillStyle(0x151b25);g.fillRect(x-4,y-6,3,6);g.fillRect(x+1,y-6,3,6);
       g.fillStyle(p.number===1?0xffae38:this.colors[p.side]);g.fillRect(x-5,y-14,10,8);g.fillStyle(0xcd9572);g.fillRect(x-3,y-20,6,6);
-      if(p===this.selected){g.fillStyle(0xceff38);g.fillTriangle(x-5,y-29,x+5,y-29,x,y-23)}
+      const stride=Math.sin(this.timePlayed*13+p.number)*2;
+      g.fillStyle(0xffffff);g.fillRect(x-5,y-3+stride,3,3);g.fillRect(x+1,y-3-stride,3,3);
+      g.fillStyle(0x29241f);g.fillRect(x-3,y-21,6,2);
+      if(p===this.selected){g.lineStyle(2,0xcfff52);g.strokeEllipse(x,y+1,20,7);
+      if(this.charge>0){g.fillStyle(0x10251a);g.fillRect(x-14,y-38,28,4);g.fillStyle(0xdfff51);g.fillRect(x-14,y-38,28*Math.min(1,this.charge),4)}
+      g.fillStyle(0xceff38);g.fillTriangle(x-5,y-29,x+5,y-29,x,y-23)}
     }
     const b=project(this.ball.x,this.ball.y);g.fillStyle(0xffffff);g.fillCircle(b.x,b.y-2,4);
   }
@@ -169,4 +189,4 @@ class Match extends Phaser.Scene {
 const scene=new Match();
 new Phaser.Game({type:Phaser.CANVAS,width:1000,height:470,parent:'pitch',backgroundColor:'#162520',pixelArt:true,scene});
 setup.onsubmit=e=>{e.preventDefault();scene.begin()};
-back.onclick=()=>{scene.active=false;scene.keys.clear();scene.gfx.clear();setup.hidden=false;setup.style.display='';back.hidden=true;hud.textContent='Select your clubs and kits.'};
+back.onclick=()=>{document.body.classList.remove('playing');scene.active=false;scene.keys.clear();scene.gfx.clear();setup.hidden=false;setup.style.display='';back.hidden=true;hud.textContent='Select your clubs and kits.'};

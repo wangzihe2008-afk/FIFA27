@@ -1,9 +1,15 @@
-# FIFA27
+# FIFA27 · Kick Off
 
-A standalone Java football management game for ICS4U. Choose your clubs and manage the home side over eighteen five-minute passages. Press to win possession or counter for better finishing chances.
+Control your team in a real-time 11 v 11 match. Pick two development squads, preview their kits, then use the player marked in green to pass and shoot. Each half lasts three minutes.
 
-[Download FIFA27.jar](https://github.com/wangzihe2008-afk/FIFA27/raw/refs/heads/main/downloads/FIFA27.jar)
+[Download Kick Off for Mac or Windows](https://github.com/wangzihe2008-afk/FIFA27/raw/refs/heads/main/downloads/FIFA27-Kick-Off.zip). Extract and open FIFA27-Kick-Off.html in a browser. The game works offline.
 
-Requires desktop Java 8 or newer. Open the JAR or run `java -jar FIFA27.jar`. For terminal play, use `java -jar FIFA27.jar --console`.
+## Start in VS Code
 
-Build with a JDK: from the project root, run `javac -d . src/FIFA27.java`, then `java FIFA27`.
+Open the repository folder and press Cmd+Shift+B on Mac or Ctrl+Shift+B on Windows. This opens the bundled game without installing Java or Node. You can also open offline/FIFA27.html directly.
+
+## Develop
+
+The TypeScript/Phaser game lives in matchday. With Node installed, run the VS Code task **FIFA27: Run editable TypeScript game**. To reproduce the offline release, run `npm ci`, `npm run build` and `python3 package-offline.py` in matchday; copy the resulting HTML to offline/FIFA27.html and the ZIP to downloads.
+
+Current scope: single-player Kick Off with development clubs. Career modes, licensed season data and native desktop packaging are pending.

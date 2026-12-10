@@ -11,38 +11,42 @@
       "problemMatcher": []
     },
     {
-      "label": "FIFA27: Kick Off",
+      "label": "FIFA27: Run editable TypeScript game",
       "type": "shell",
       "command": "npm run dev",
       "options": {
         "cwd": "${workspaceFolder}/matchday"
       },
       "dependsOn": "FIFA27: Install matchday dependencies",
+      "problemMatcher": []
+    },
+    {
+      "label": "FIFA27: Kick Off",
+      "type": "process",
+      "command": "open",
+      "args": [
+        "${workspaceFolder}/offline/FIFA27.html"
+      ],
+      "problemMatcher": [],
+      "windows": {
+        "command": "cmd",
+        "args": [
+          "/c",
+          "start",
+          "",
+          "${workspaceFolder}/offline/FIFA27.html"
+        ]
+      },
+      "linux": {
+        "command": "xdg-open",
+        "args": [
+          "${workspaceFolder}/offline/FIFA27.html"
+        ]
+      },
       "group": {
         "kind": "build",
         "isDefault": true
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "FIFA27: Play on Mac",
-      "type": "process",
-      "command": "/usr/bin/open",
-      "args": [
-        "-a",
-        "Safari",
-        "${workspaceFolder}/offline/FIFA27.html"
-      ],
-      "problemMatcher": []
-    },
-    {
-      "label": "FIFA27: Run Java desktop game",
-      "type": "process",
-      "command": "java",
-      "args": [
-        "${workspaceFolder}/src/FIFA27.java"
-      ],
-      "problemMatcher": []
+      }
     }
   ]
 }

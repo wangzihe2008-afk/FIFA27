@@ -1,4 +1,4 @@
-export const mouth={low:25, high:39};
+export const mouth={low:23, high:41, height:3.05};
 type Point={x:number,y:number};
 export function boundary(a:Point,b:Point){
   const crossings:{t:number,x:number,y:number,end:boolean}[]=[];

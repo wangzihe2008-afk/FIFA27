@@ -2,6 +2,29 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "FIFA27: Install matchday dependencies",
+      "type": "shell",
+      "command": "npm ci",
+      "options": {
+        "cwd": "${workspaceFolder}/matchday"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "FIFA27: Kick Off",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}/matchday"
+      },
+      "dependsOn": "FIFA27: Install matchday dependencies",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "FIFA27: Play on Mac",
       "type": "process",
       "command": "/usr/bin/open",
@@ -10,10 +33,6 @@
         "Safari",
         "${workspaceFolder}/offline/FIFA27.html"
       ],
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      },
       "problemMatcher": []
     },
     {

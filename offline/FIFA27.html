@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FIFA27 | Matchday</title>
+<style>
+*{box-sizing:border-box}body{background:#121510;color:#f4f5ef;font:1.1rem/1.5 system-ui;margin:auto;padding:4vh 5vw;max-width:900px}
+h1{font:bold italic clamp(4rem,12vw,8rem)/1 Arial;letter-spacing:-.08em;margin:0;color:#75ff42}
+fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;gap:1rem}select,button{font:inherit;padding:.6rem;border-radius:4px}label{display:grid;gap:.25rem}
+button{margin:1rem 0;background:#75ff42;font-weight:bold;cursor:pointer}section{padding:1rem 2rem;background:#20271e;border-left:4px solid #75ff42}
+h2{margin:.2rem 0}ol{max-height:30vh;overflow:auto;padding-left:0;list-style:none}li{padding:.4rem 0;border-bottom:1px solid #444}
+</style>
+<h1>FIFA27</h1><p>Manage the home side. Choose two clubs, then set your tactics for each five-minute passage.</p>
+<fieldset><label>Home club<select id="home"></select></label><label>Away club<select id="away"></select></label><label>Home tactic<select id="tactic"><option>Balanced</option><option>Press</option><option>Counter</option></select></label></fieldset>
+<p>Press to win more possession and risk space behind. Counter to trade possession for sharper finishing.</p>
+<button id="next">Kick off</button>
+<section aria-live="polite"><h2 id="score">Match centre</h2><div id="stats">Ready for kick-off.</div></section>
+<ol id="feed" aria-label="Match commentary, newest first"></ol>
+<script>
+const byId = id => document.getElementById(id);
+const teams = [
+  { name:'Capital City', attack:83, defense:76 },
+  { name:'North End', attack:77, defense:84 },
+  { name:'Union Athletic', attack:80, defense:80 },
+  { name:'Harbour Rovers', attack:85, defense:74 }
+];
+const home = byId('home'), away = byId('away'), next = byId('next');
+for (const menu of [home, away]) {
+  teams.forEach((team, i) => menu.add(new Option(team.name, i)));
+}
+away.selectedIndex = 1;
+let minute = 90, sides, goals, shots;
+function addEvent(message) {
+  const line = document.createElement('li');
+  line.textContent = message;
+  byId('feed').prepend(line);
+  byId('feed').scrollTop = 0;
+}
+function passage(tactic) {
+  const possession = {Press:.64, Counter:.40, Balanced:.52}[tactic];
+  const side = Math.random() < possession ? 0 : 1;
+  const attacker = sides[side], defender = sides[1-side];
+  if (Math.random() >= .48 + (attacker.attack - defender.defense)/100)
+    return defender.name + ' close the passing lane.';
+  shots[side]++;
+  let finish = .28;
+  if (side === 0 && tactic === 'Counter') finish += .15;
+  if (side === 1 && tactic === 'Press') finish += .13;
+  if (Math.random() >= finish) return attacker.name + ' shoot. The keeper saves!';
+  goals[side]++;
+  return 'GOAL! ' + attacker.name + ' find the net.';
+}
+next.onclick = () => {
+  if (minute === 90) {
+    if (home.selectedIndex === away.selectedIndex) {
+      byId('stats').textContent = 'Choose two different clubs.';
+      return;
+    }
+    sides = [teams[home.selectedIndex], teams[away.selectedIndex]];
+    minute = 0;
+    goals = [0,0];
+    shots = [0,0];
+    byId('feed').textContent = '';
+    addEvent('Kick-off. ' + sides[0].name + ' get us underway.');
+  } else {
+    minute += 5;
+    addEvent(minute + '′  ' + passage(byId('tactic').value));
+  }
+  home.disabled = away.disabled = minute < 90;
+  next.textContent = minute === 90 ? 'Kick off again' : 'Next 5 minutes';
+  byId('score').textContent = sides[0].name + '  ' + goals.join(' : ') + '  ' + sides[1].name;
+  byId('stats').textContent = (minute === 90 ? 'Full time' : minute + '′') + '  |  Shots: ' + shots.join(' – ');
+};
+</script></html>

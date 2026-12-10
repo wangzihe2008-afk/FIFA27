@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 
-type Player = { x:number, y:number, bx:number, by:number, side:number, number:number };
+import {Broadcast, type Footballer} from './broadcast';
+
+type Player = Footballer & { x:number, y:number, bx:number, by:number, side:number, number:number };
 const clubs = [
   {name:'Capital City', kits:[0xe22b49,0xf4ead2]},
   {name:'Harbour Rovers', kits:[0x3988ed,0xf8ae32]},
@@ -27,11 +29,11 @@ const distance=(a:{x:number,y:number},b:{x:number,y:number})=>Math.hypot(a.x-b.x
 
 class Match extends Phaser.Scene {
   players:Player[]=[]; ball={x:50,y:32,vx:0,vy:0}; owner:Player|null=null;
-  selected!:Player; facing={x:1,y:0}; keys=new Set<string>(); gfx!:Phaser.GameObjects.Graphics;
+  selected!:Player; facing={x:1,y:0}; keys=new Set<string>(); screen!:Phaser.Textures.CanvasTexture; broadcast=new Broadcast();
   timePlayed=0; half=1; goals=[0,0]; active=false; charge=0; lock=0; aiTime=0;
   colors=[0,0]; names=['','']; prevButtons:boolean[]=[]; ready=false; lastKicker:Player|null=null;
   create(){
-    this.gfx=this.add.graphics();
+    this.screen=this.textures.createCanvas('broadcast',1000,584)!;this.add.image(0,0,'broadcast').setOrigin(0);
     this.input.keyboard?.on('keydown',(e:KeyboardEvent)=>{
       if(!this.active)return;
       if(e.code.startsWith('Arrow'))e.preventDefault();
@@ -64,10 +66,10 @@ class Match extends Phaser.Scene {
   }
   direction(side:number){return (side===0?1:-1)*(this.half===1?1:-1)}
   restart(side:number){
-    this.players=[];
+    this.players=[];this.broadcast.sprites.clear();this.broadcast.centre=1024;
     for(let s=0;s<2;s++)lineup.forEach(([x,y],i)=>{
       const bx=this.direction(s)>0?x:100-x;
-      this.players.push({x:bx,y,bx,by:y,side:s,number:i+1});
+      this.players.push({x:bx,y,bx,by:y,side:s,number:i+1,heading:this.direction(s)>0?0:Math.PI,stride:i,moving:false,strike:0});
     });
     this.owner=this.players[side*11+9];this.owner.x=50;this.owner.y=32;
     this.ball={x:50,y:32,vx:0,vy:0};this.selected=this.players[9];
@@ -84,7 +86,7 @@ class Match extends Phaser.Scene {
     if(!this.owner)return;
     const norm=Math.hypot(dx,dy)||1;
     this.ball={x:this.owner.x,y:this.owner.y,vx:dx/norm*speed,vy:dy/norm*speed};
-    this.lastKicker=this.owner;this.owner=null;this.lock=.22;this.charge=0;
+    this.owner.heading=Math.atan2(dy,dx);this.owner.strike=.24;this.lastKicker=this.owner;this.owner=null;this.lock=.22;this.charge=0;
   }
   passOrTackle(){
     if(!this.active)return;
@@ -102,11 +104,13 @@ class Match extends Phaser.Scene {
   shoot(){if(this.active&&this.charge>0&&this.owner===this.selected)this.kick(this.facing.x,this.facing.y,33+Math.min(1,this.charge)*22);this.charge=0}
   move(p:Player,x:number,y:number,speed:number,dt:number){
     const n=Math.hypot(x,y);
+    if(n>.12){p.heading=Math.atan2(y,x);p.moving=true;p.stride+=Math.min(n,speed*dt)*1.45;}
     if(n>0){p.x=clamp(p.x+x/n*Math.min(n,speed*dt),.3,99.7);p.y=clamp(p.y+y/n*Math.min(n,speed*dt),.3,63.7)}
   }
   update(_:number,ms:number){
     if(!this.active || document.hidden)return;
     const dt=Math.min(ms/1000,.06);
+    for(const p of this.players){p.moving=false;p.strike=Math.max(0,p.strike-dt)}
     const pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);
     const buttons=pad?.buttons.map(b=>b.pressed)||[];
     if(buttons[0]&&!this.prevButtons[0])this.passOrTackle();
@@ -158,35 +162,10 @@ class Match extends Phaser.Scene {
     if(this.timePlayed>=180&&this.half===1){this.half=2;this.restart(1)}
     if(this.timePlayed>=360)this.active=false;
     hud.textContent=this.names[0]+'   '+this.goals.join(' – ')+'   '+this.names[1]+'   ·   '+(this.active?Math.floor(this.timePlayed/4)+'′  ·  Attack '+(this.direction(0)>0?'right':'left'):'Full time');
-    this.draw();
-  }
-  draw(){
-    const g=this.gfx;g.clear();const project=(x:number,y:number)=>({x:500+(x-50)*(13+y*.05)-(this.ball.x-50)*9.3,y:52+y*6});
-    const line=(x:number,y:number,u:number,v:number)=>{const a=project(x,y),b=project(u,v);g.lineBetween(a.x,a.y,b.x,b.y)};
-    for(let i=0;i<10;i++){g.fillStyle(i%2?0x247349:0x298151);g.fillPoints([project(i*10,0),project(i*10+10,0),project(i*10+10,64),project(i*10,64)],true)}
-    g.fillStyle(0x29352d);g.fillRect(0,0,1000,34);
-    for(let row=0;row<3;row++)for(let n=0;n<106;n++){
-      g.fillStyle([0x889980,0x586a64,0x859390,0xa6ac84][(n*7+row*3)%4]);
-      g.fillRect(n*10+row%2*4,3+row*9,4,4);
-    }
-    g.fillStyle(0x8af648);g.fillRect(0,32,1000,4);
-    g.lineStyle(2,0xe4f3dc);line(0,0,100,0);line(0,64,100,64);line(50,0,50,64);
-    for(const x of [0,100]){const d=x===0?1:-1;line(x,0,x,64);line(x,13,x+d*16,13);line(x+d*16,13,x+d*16,51);line(x+d*16,51,x,51);line(x,27,x-d,27);line(x-d,27,x-d,37);line(x-d,37,x,37)}
-    const mid=project(50,32);g.strokeEllipse(mid.x,mid.y,238,94);
-    for(const p of [...this.players].sort((a,b)=>a.y-b.y)){
-      const {x,y}=project(p.x,p.y);g.fillStyle(0x12281d,.45);g.fillEllipse(x,y,15,5);g.fillStyle(0x151b25);g.fillRect(x-4,y-6,3,6);g.fillRect(x+1,y-6,3,6);
-      g.fillStyle(p.number===1?0xffae38:this.colors[p.side]);g.fillRect(x-5,y-14,10,8);g.fillStyle(0xcd9572);g.fillRect(x-3,y-20,6,6);
-      const stride=Math.sin(this.timePlayed*13+p.number)*2;
-      g.fillStyle(0xffffff);g.fillRect(x-5,y-3+stride,3,3);g.fillRect(x+1,y-3-stride,3,3);
-      g.fillStyle(0x29241f);g.fillRect(x-3,y-21,6,2);
-      if(p===this.selected){g.lineStyle(2,0xcfff52);g.strokeEllipse(x,y+1,20,7);
-      if(this.charge>0){g.fillStyle(0x10251a);g.fillRect(x-14,y-38,28,4);g.fillStyle(0xdfff51);g.fillRect(x-14,y-38,28*Math.min(1,this.charge),4)}
-      g.fillStyle(0xceff38);g.fillTriangle(x-5,y-29,x+5,y-29,x,y-23)}
-    }
-    const b=project(this.ball.x,this.ball.y);g.fillStyle(0xffffff);g.fillCircle(b.x,b.y-2,4);
+    this.broadcast.render(this.screen.context,this.players,this.ball,this.owner,this.selected,this.colors,this.charge,dt);
   }
 }
 const scene=new Match();
-new Phaser.Game({type:Phaser.CANVAS,width:1000,height:470,parent:'pitch',backgroundColor:'#162520',pixelArt:true,scene});
+new Phaser.Game({type:Phaser.CANVAS,width:1000,height:584,parent:'pitch',backgroundColor:'#162520',pixelArt:true,scene});
 setup.onsubmit=e=>{e.preventDefault();scene.begin()};
-back.onclick=()=>{document.body.classList.remove('playing');scene.active=false;scene.keys.clear();scene.gfx.clear();setup.hidden=false;setup.style.display='';back.hidden=true;hud.textContent='Select your clubs and kits.'};
+back.onclick=()=>{document.body.classList.remove('playing');scene.active=false;scene.keys.clear();scene.screen.clear();setup.hidden=false;setup.style.display='';back.hidden=true;hud.textContent='Select your clubs and kits.'};

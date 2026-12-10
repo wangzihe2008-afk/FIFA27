@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FIFA27 · Kick Off</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101510;color:#eef2e9;font:1rem/1.5 system-ui}main{max-width:1100px;margin:auto;padding:2vw}h1{font:bold italic clamp(3rem,8vw,6rem)/1 Arial;letter-spacing:-.09em;color:#8aff45;margin:.12em 0}form{display:flex;gap:1rem;align-items:end;flex-wrap:wrap}label{display:grid;gap:.25rem}select,button{font:inherit;padding:.55rem}button{background:#8aff45;font-weight:bold;cursor:pointer}canvas{display:block;width:100%;height:auto}#controls{max-width:80ch}#hud{font-weight:bold;margin:.6rem 0}button:focus-visible,select:focus-visible{outline:3px solid #53b9ff}
+</style>
+<main><h1>FIFA27</h1><form id="setup"><label>Home<select id="home"></select></label><label>Kit<select id="hk"><option>Home</option><option>Away</option></select></label><label>Away<select id="away"></select></label><label>Kit<select id="ak"><option>Home</option><option>Away</option></select></label><button>Kick off</button></form>
+<p id="hud" role="status">Quick Match · Development squads · 3-minute halves</p><div id="pitch"></div>
+<p id="controls">Move: WASD or arrows · Sprint: Shift · Pass / tackle: J or left click · Hold and release K or right click to shoot · Switch: Q. Controller: left stick, R2/RT sprint, ×/A pass or tackle, ○/B shoot, L1/LB switch. Aim with your movement direction.</p><button id="back" hidden>Return to setup</button></main>
+<script type="module" src="/match.ts"></script></html>

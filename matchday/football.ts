@@ -1,4 +1,4 @@
-export const field={left:-6,right:106,top:-4,bottom:68};
+export const field={left:-14,right:114,top:-8,bottom:72};
 export const ownGoal=(dir:number)=>dir>0?field.left:field.right;
 export const mouth={low:23, high:41, height:3.05};
 type Point={x:number,y:number};

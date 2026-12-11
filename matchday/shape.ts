@@ -9,7 +9,7 @@ export function backFour(slot:number,dir:number,ball:Point,opponents:Point[],cro
   const centreBack=slot===2||slot===3;
   const line=cap(.65*depth-3,11,43);
   const lane=formation.slots[slot].y;
-  let y=(dir>0?lane:64-lane)+cap((ball.y-32)*.21,-6,6);
+  let y=32+dir*(lane-32)*(field.bottom-field.top)/64+cap((ball.y-32)*.21,-6,6);
   let x=own+dir*(line+(centreBack?0:3));
   if(depth<31||cross){
     // Each defender protects a distinct lane, even when the whole attack moves to one wing.

@@ -56,38 +56,44 @@ export class FormationBoard {
         panel.append(head);group.append(panel);
         if(bench){
           const row=node('div','benchCards');panel.append(row);
-          for(const p of team.roster.filter(p=>p.status!=='Playing')){
+          for(const reserve of team.roster.filter(p=>p.status!=='Playing')){
+            const change=team.pending.find(c=>c.incoming===reserve),p=change?.outgoing??reserve;
             const club=clubs.findIndex(c=>c.name===this.names[side]);
             const idx=benches[club].indexOf(p.profile);
-            row.append(this.card(p,side,p.status==='Off'?'OFF':benchRoles[club][idx]));
+            row.append(this.card(p,side,change||p.status==='Off'?'OFF':benchRoles[club][idx],change?'off':undefined));
           }
         }else{
           const pitch=node('div','formationPitch');panel.append(pitch);
           for(const slots of formation.rows){
             const row=node('div','tacticRow');pitch.append(row);
-            slots.forEach(slot=>row.append(this.card(team.lineup[slot],side,formation.slots[slot].role)));
+            slots.forEach(slot=>{
+              const starter=team.lineup[slot],change=team.pending.find(c=>c.outgoing===starter);
+              row.append(this.card(change?.incoming??starter,side,formation.slots[slot].role,change?'on':undefined));
+            });
           }
         }
       });
       if(!bench)this.body.append(this.control('Go to bench',()=>this.jump(true)));
     }
     const id=focus?cards.indexOf(focus.profile):-1;
-    const target=this.body.querySelector<HTMLButtonElement>('button[data-player="'+id+'"]')||
+    const target=this.body.querySelector<HTMLButtonElement>('.squadPanel [data-player="'+id+'"]')||
       this.body.querySelector<HTMLButtonElement>('.pitchSection button')!;
     target.focus({preventScroll:true});this.body.closest('dialog')!.scrollTop=oldScroll;
     target.scrollIntoView({block:'nearest',inline:'nearest'});
   }
-  card(p:PlayerRecord,side:number,role:string){
+  card(p:PlayerRecord,side:number,role:string,change?:"on"|"off"){
     const index=cards.indexOf(p.profile),editable=side===0&&p.status!=='Off'&&!this.sheets[side].reserved(p);
     const card=editable?this.control('',()=>this.pick(p)):node('div','');
     card.className='lineupCard';card.dataset.player=String(index);
     const label='#'+p.profile.number+' '+p.profile.name+' · '+role;
-    card.title=label;card.setAttribute('aria-label',label);
+    card.title=label;card.setAttribute('aria-label',label+(change?' · Pending '+change:''));
+    if(change){card.dataset.change=change;card.tabIndex=-1}
     if(editable)card.setAttribute('aria-pressed',String(this.selected===p));
     const image=node('span','cardArt');
     image.style.backgroundPosition=cardPosition(p.profile);
     image.setAttribute('aria-hidden','true');
-    card.append(image,node('span','slotLabel','#'+p.profile.number+' · '+(this.sheets[side].reserved(p)?'QUEUED':role)));
+    card.append(image,node('span','slotLabel','#'+p.profile.number+' · '+role));
+    if(change)card.append(node('span','changeName',p.profile.name),node('span','changeLabel',change==='on'?'↑ ON':'↓ OFF'));
     const bar=document.createElement('meter');bar.min=0;bar.max=100;bar.low=32;bar.high=65;bar.optimum=100;bar.value=p.stamina;bar.setAttribute('aria-label','Stamina');
     card.append(bar);card.title=label+' · Stamina '+Math.round(p.stamina)+'%';
     return card;
@@ -104,6 +110,6 @@ export class FormationBoard {
     if(team.changes+team.pending.length>=5){this.draw(p,'Five changes are used or queued.');return}
     const incoming=a<0?first:p,outgoing=a<0?p:first;
     this.substitute(a<0?b:a,incoming);this.selected=null;
-    this.draw(undefined,'Queued for a stoppage · '+incoming.profile.name+' on / '+outgoing.profile.name+' off');
+    this.draw(incoming,'Queued for a stoppage · '+incoming.profile.name+' on / '+outgoing.profile.name+' off');
   }
 }

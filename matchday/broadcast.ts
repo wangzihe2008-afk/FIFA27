@@ -6,7 +6,7 @@ export type Footballer = {
   dive:number, diveDir:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
 };
 type Point = {x:number, y:number};
-const width=2400, height=644;
+const width=2840, height=708;
 function surface(w:number,h:number){
   const canvas=document.createElement('canvas');
   canvas.width=w; canvas.height=h;
@@ -31,8 +31,9 @@ function makeGround(){
   const turf=c.createLinearGradient(0,80,0,height);
   turf.addColorStop(0,'#416842');turf.addColorStop(.4,'#578446');turf.addColorStop(1,'#58823d');
   c.fillStyle=turf;c.fillRect(0,0,width,height);
-  for(let i=-2;i<21;i+=2){
-    path(c,[pitch(i*6.25,-7),pitch((i+1)*6.25,-7),pitch((i+1)*6.25,71),pitch(i*6.25,71)],'#dae98416');
+  for(let x=field.left;x<field.right;x+=12.5){
+    const end=Math.min(x+6.25,field.right);
+    path(c,[pitch(x,field.top),pitch(end,field.top),pitch(end,field.bottom),pitch(x,field.bottom)],'#dae98416');
   }
   for(let i=0;i<130000;i++){
     const x=random()*width,y=95+random()*(height-95);
@@ -169,7 +170,10 @@ export class Broadcast {
     const line=pitch(50,field.top);
     const zoom=2.6;
     ctx.save();ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(this.ground,line.x-500/zoom,line.y-270/zoom,1000/zoom,584/zoom,0,0,1000,584);
+    const w=ctx.canvas.width;
+    ctx.drawImage(this.ground,line.x-w/2/zoom,line.y-270/zoom,w/zoom,584/zoom,0,0,w,584);
+    const fit=Math.min(1,w/1000);
+    ctx.translate((w-1000*fit)/2,270*(1-fit));ctx.scale(fit,fit);
     // The far touchline is at screen y=270. The replacement waits behind it until the exit completes.
     const off=Math.min(1,time/1.7),on=Math.min(1,Math.max(0,(time-1.85)/1.65));
     const walk=(p:Footballer,x:number,y:number,angle:number,moving:boolean)=>{
@@ -191,12 +195,13 @@ export class Broadcast {
   }
   render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null){
     const focus=pitch(ball.x,ball.y);
-    const target=Math.max(520,Math.min(width-520,focus.x));
+    const view=ctx.canvas.width,half=view/2;
+    const target=Math.max(half,Math.min(width-half,focus.x));
     this.centre+=(target-this.centre)*(1-Math.exp(-6*dt));
-    const left=Math.round(this.centre-500);
-    ctx.save();ctx.translate(500,292);ctx.scale(1.075,1.075);ctx.translate(-500,-292);
+    const left=Math.round(Math.max(0,Math.min(width-view,this.centre-half)));
+    ctx.save();ctx.translate(half,292);ctx.scale(1.075,1.075);ctx.translate(-half,-292);
     const top=Math.round(Math.max(0,Math.min(height-584,(ball.y-field.top)/(field.bottom-field.top)*(height-584))));
-    ctx.imageSmoothingEnabled=false;ctx.drawImage(this.ground,left,top,1000,584,0,0,1000,584);
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(this.ground,left,top,view,584,0,0,view,584);
     ctx.save();ctx.translate(-left,-top);
     if(marker){
       const mark=pitch(marker.x,marker.y);

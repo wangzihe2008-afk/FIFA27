@@ -58,8 +58,7 @@ export class MatchMenu {
     this.reset('main',this.reason==='interval'?'Half-time':this.reason==='full'?'Full-time':'Match paused');
     if(this.reason!=='full')this.button(this.reason==='interval'?'Start second half':'Resume match',()=>this.actions.resume(this.reason));
     if(this.reason!=='full')this.button('Substitutions',()=>this.subs());
-    this.button('Team sheets',()=>this.roster(0,false));
-    this.button('Player ratings',()=>this.roster(0,true));
+    this.button('Player ratings',()=>this.roster(0));
     this.button('Restart match',this.actions.restart);
     this.button('Exit to Kick Off',this.actions.exit);this.first();
   }
@@ -71,7 +70,7 @@ export class MatchMenu {
   boardMove(direction:string){
     const buttons=Array.from(this.body.querySelectorAll<HTMLButtonElement>('button:enabled'));
     const current=document.activeElement as HTMLElement;
-    if(!buttons.includes(current as HTMLButtonElement)){buttons[0]?.focus();return}
+    if(!this.body.contains(current)){buttons[0]?.focus();return}
     const centre=(el:HTMLElement)=>{
       const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
     };
@@ -84,11 +83,11 @@ export class MatchMenu {
       .sort((a,b)=>(a.forward+a.lateral*.8)-(b.forward+b.lateral*.8));
     options[0]?.b.focus();
   }
-  roster(side:number,ratings:boolean){
+  roster(side:number){
     const names=this.actions.names(),team=this.actions.sheets()[side];
-    this.reset('roster',ratings?'Player ratings':'Team sheets');
+    this.reset('roster','Player ratings');
     this.button('Back',()=>this.main());
-    this.button('View '+names[1-side],()=>this.roster(1-side,ratings));
+    this.button('View '+names[1-side],()=>this.roster(1-side));
     this.label(names[side]);
     const table=document.createElement('table');
     const row=(values:string[],header=false)=>{
@@ -97,12 +96,12 @@ export class MatchMenu {
         const cell=document.createElement(header?'th':'td');cell.textContent=value;tr.append(cell);
       }
     };
-    row(ratings?['Player','Status','Rating','Goals','Passes¹','Shots²','Ball wins','Saves']:['No.','Player','Status','OVR'],true);
+    row(['Player','Status','Rating','Goals','Passes¹','Shots²','Ball wins','Saves'],true);
     for(const p of [...team.lineup,...team.roster.filter(x=>x.status!=='Playing')]){
-      row(ratings?['#'+p.profile.number+' '+p.profile.name,p.status,rating(p),String(p.goals),p.passes+'/'+p.attempts,p.onTarget+'/'+p.shots,String(p.tackles),String(p.saves)]:[String(p.profile.number),p.profile.name,p.status,String(p.profile.overall)]);
+      row(['#'+p.profile.number+' '+p.profile.name,p.status,rating(p),String(p.goals),p.passes+'/'+p.attempts,p.onTarget+'/'+p.shots,String(p.tackles),String(p.saves)]);
     }
     const wrap=document.createElement('div');wrap.className='statTable';wrap.append(table);this.body.append(wrap);
-    if(ratings){const note=document.createElement('p');note.textContent='¹ Completed / attempted    ² On target / attempted';this.body.append(note)}
+    const note=document.createElement('p');note.textContent='¹ Completed / attempted    ² On target / attempted';this.body.append(note)
     this.first();
   }
 }

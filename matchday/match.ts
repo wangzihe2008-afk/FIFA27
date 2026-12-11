@@ -1,4 +1,5 @@
 import {StadiumAudio} from './stadium-audio';
+import {readController} from './controllers';
 import {Lobby} from './lobby';
 import {crests} from './crests';
 import Phaser from 'phaser';
@@ -489,7 +490,7 @@ class Match extends Phaser.Scene {
     this.dead=null;this.lastAttack=null;this.notice='';this.noticeTime=0;
     this.timePlayed=180;this.pause('interval');
   }
-  readSeat(side:number,pad:Gamepad|null|undefined,buttons:boolean[],previous:boolean[],dt:number){
+  readSeat(side:number,pad:ReturnType<typeof readController>|undefined,buttons:boolean[],previous:boolean[],dt:number){
     const seat=this.seats[side],pressed=(i:number)=>buttons[i]&&!previous[i];
     if(seat.crossHolder&&seat.crossHolder!==this.owner?.record){seat.crossHold=0;seat.crossHolder=null}
     if(seat.crossHolder)seat.crossHold=Math.min(1,seat.crossHold+dt);
@@ -515,7 +516,7 @@ class Match extends Phaser.Scene {
   }
   update(_:number,ms:number){
     if(document.hidden)return;
-    const devices=Array.from(navigator.getGamepads?.()||[]);
+    const devices=Array.from(navigator.getGamepads?.()||[],readController);
     const hadGuest=lobby.multiplayer;lobby.poll(devices);
     if(!this.active&&!this.menu.box.open)return;
     if(hadGuest&&!lobby.multiplayer){

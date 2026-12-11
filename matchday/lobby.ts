@@ -148,8 +148,14 @@ export class Lobby {
       if(key==='left'||key==='right')this.cycleClub(this.editing);else this.cycleLeague(this.editing);
     }else if(this.screen==='kits'&&(key==='left'||key==='right'))this.cycleKit(this.editing);
   }
-  poll(devices:(Gamepad|null)[]){
+  poll(devices:(Pick<Gamepad,'index'|'id'|'axes'|'buttons'>|null)[]){
     const visible=this.screen!=='match';
+    if(this.screen==='sides'){
+      const hint=get('lobbyHint');
+      const names=devices.filter(d=>d!==null).map(d=>d!.id||'Controller');
+      const message=names.length?'Detected · '+names.join(' / '):'Press a controller button to make it visible to the browser.';
+      if(hint.textContent!==message)hint.textContent=message;
+    }
     for(let side=0;side<2;side++){
       const id=this.pads[side];
       if(id!==null&&!devices[id]){this.pads[side]=null;this.previous.delete(id);if(this.screen==='sides')this.show('sides')}

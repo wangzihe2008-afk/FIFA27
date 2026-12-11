@@ -1,7 +1,8 @@
+import {appearances} from './appearance';
 import {mouth,field} from './football';
 // All dimensions in this renderer are visual units. Match physics stays in pitch coordinates.
 export type Footballer = {
-  x:number, y:number, side:number, number:number,
+  x:number, y:number, side:number, number:number, profile:{name:string},
   dive:number, diveDir:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
 };
 type Point = {x:number, y:number};
@@ -98,7 +99,7 @@ function makeSprite(player:Footballer,kit:number,angle:number,phase:number,kicki
   c.lineCap='round';c.lineJoin='round';
   const sine=Math.sin(angle),cosine=Math.cos(angle);
   const swing=running?Math.sin(phase):0;
-  const skin=[0xad7455,0xce9975,0x81553c,0xb57c59][(player.number+player.side)%4];
+  const [skin,hair,cut]=appearances[player.profile.name];
   const shorts=player.side===0?0x263447:0xe2e5d9;
   const rise=running?Math.abs(swing)*1.25:0;
   function point(forward:number,across:number,z:number):Point{
@@ -142,7 +143,21 @@ function makeSprite(player:Footballer,kit:number,angle:number,phase:number,kicki
   else{c.fillStyle='#f2e6c9';c.fillRect(torso.x+1,torso.y-3,2,2)}
   arm(sides[1]);
   const face=point(1.5,0,38+rise);oval(c,face.x,face.y+1,3.8,4.7,tint(skin,.85));oval(c,face.x-.6,face.y,3.2,3.9,tint(skin,1.12));
-  oval(c,face.x-cosine*.6,face.y-2,3.8,2.4,player.number%4===0?'#805f39':'#392e28');
+  const hx=face.x-cosine*.7,hy=face.y-2,colour=tint(hair,1);
+  oval(c,hx,hy,3.8,cut==='buzz'?1.25:2.2,colour);
+  if(cut==='swept'||cut==='locks'||cut==='braids'){
+    const back=hx-cosine*2.4;
+    oval(c,back,hy+2.1,2,cut==='locks'?5:3.3,colour);
+    if(cut==='swept')oval(c,hx-.7,hy-.5,3.1,1.1,tint(hair,1.25));
+    else for(const offset of [-2,0,2]){
+      c.fillStyle=tint(hair,offset===0?1.4:1);
+      c.fillRect(back+offset,hy+2,1.4,cut==='locks'?6:3.5);
+    }
+  }else if(cut==='curls'){
+    for(const offset of [-2.5,0,2.3])oval(c,hx+offset,hy-1.6,1.7,1.6,tint(hair,1+offset*.045));
+  }else if(cut==='part'||cut==='fade'){
+    oval(c,hx+cosine,hy-1.1,cut==='part'?3:2.6,1.4,tint(hair,1.18));
+  }
   if(sine>-.6){c.fillStyle=tint(skin,1.15);c.fillRect(face.x+cosine*2.8,face.y+.6,1.5,1.5)}
   return canvas;
 }
@@ -150,6 +165,30 @@ export class Broadcast {
   ground=makeGround();
   sprites=new Map<string,HTMLCanvasElement>();
   centre=width/2;
+  substitution(ctx:CanvasRenderingContext2D,outgoing:Footballer,incoming:Footballer,colours:number[],time:number){
+    const line=pitch(50,field.top);
+    const zoom=2.6;
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(this.ground,line.x-500/zoom,line.y-270/zoom,1000/zoom,584/zoom,0,0,1000,584);
+    // The far touchline is at screen y=270. The replacement waits behind it until the exit completes.
+    const off=Math.min(1,time/1.7),on=Math.min(1,Math.max(0,(time-1.85)/1.65));
+    const walk=(p:Footballer,x:number,y:number,angle:number,moving:boolean)=>{
+      const frame=moving?Math.floor(time*9)%8:0,kit=p.keeper?(p.side===0?0xe5a72f:0x46c9b9):colours[p.side];
+      const key=['sub',p.profile.name,kit,p.side,p.number,angle,frame,moving].join('/');
+      let sprite=this.sprites.get(key);
+      if(!sprite){sprite=makeSprite(p,kit,angle,frame*Math.PI/4,false,moving);this.sprites.set(key,sprite)}
+      oval(ctx,x+5,y,19,6,'#192e2280');ctx.drawImage(sprite,x-48,y-102,96,112);
+    };
+    walk(incoming,540+on*53,243+on*133,on>0?Math.PI/3:-Math.PI/2,on>0&&on<1);
+    walk(outgoing,400+off*80,367-off*131,-Math.PI/3,off<1);
+    ctx.fillStyle='#101b18f2';ctx.fillRect(48,431,904,121);
+    ctx.fillStyle='#c6dbce';ctx.font='bold 15px system-ui';ctx.fillText('SUBSTITUTION',70,459);
+    for(const [i,p] of [outgoing,incoming].entries()){
+      const x=70+i*447;ctx.fillStyle=i?'#adff78':'#ffad9f';ctx.font='bold 18px system-ui';ctx.fillText(i?'ON':'OFF',x,488);
+      ctx.fillStyle='#ffffff';ctx.font='bold 23px system-ui';ctx.fillText('#'+p.number+'  '+p.profile.name,x,525,420);
+    }
+    ctx.restore();
+  }
   render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null){
     const focus=pitch(ball.x,ball.y);
     const target=Math.max(520,Math.min(width-520,focus.x));
@@ -170,7 +209,7 @@ export class Broadcast {
       if(p===selected){ctx.strokeStyle='#e6ff93';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(pos.x,pos.y,11*scale,3.6*scale,0,0,Math.PI*2);ctx.stroke()}
       const dir=(Math.round(p.heading/(Math.PI/4))+8)%8,frame=p.moving?Math.floor(p.stride)%8:0;
       const kit=p.keeper?(p.side===0?0xe5a72f:0x46c9b9):colors[p.side];
-      const key=[p.side,p.number,kit,dir,frame,+p.moving,+(p.strike>0),+p.cheering,+(p.dive>0)].join('/');
+      const key=[p.profile.name,p.side,p.number,kit,dir,frame,+p.moving,+(p.strike>0),+p.cheering,+(p.dive>0)].join('/');
       let sprite=this.sprites.get(key);
       if(!sprite){sprite=makeSprite(p,kit,dir*Math.PI/4,frame*Math.PI/4,p.strike>0,p.moving);this.sprites.set(key,sprite)}
       ctx.save();

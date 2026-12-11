@@ -5,6 +5,10 @@ import type { PlayerRecord,TeamSheet } from './matchday';
 // Artwork combines FC 27 FUTWIZ item backs and player faces. Cruyff uses his FUT.GG Base Icon portrait.
 // The atlas is ordered like the club and bench lists in squads.ts.
 const cards=[cruyff,...clubs.flatMap(c=>c.squad),...benches.flat()];
+export function cardPosition(profile:PlayerRecord['profile']){
+  const index=cards.indexOf(profile);
+  return (index%8)/7*100+'% '+Math.floor(index/8)/4*100+'%';
+}
 const benchRoles=[['GK','CB','LB','CB','DM','CM','ST'],['GK','CB','CB','CM','CM','ST','ST']];
 function node(tag:string,cls:string,text=''){
   const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
@@ -32,10 +36,16 @@ export class FormationBoard {
     const nav=node('div','boardNav');
     nav.append(this.control('Back',this.leave),this.control('Starting XI',()=>this.jump(false)),
       this.control('Bench',()=>this.jump(true)),this.changes);
-    this.changes.textContent=this.sheets[0].changes+' / 5 substitutions';
+    this.changes.textContent=this.sheets[0].changes+' / 5 used · '+this.sheets[0].pending.length+' queued';
     this.hint.setAttribute('role','status');
     this.hint.textContent=message||'Select two players to swap. You can start on the pitch or the bench.';
     this.body.append(nav,this.hint);
+    const team=this.sheets[0];
+    team.pending.forEach(change=>{
+      this.body.append(this.control('Cancel change · '+change.outgoing.profile.name+' off / '+change.incoming.profile.name+' on',()=>{
+        team.pending=team.pending.filter(x=>x!==change);this.selected=null;this.draw();
+      }));
+    });
     for(const bench of [false,true]){
       const group=node('div','teamPair '+(bench?'benchSection':'pitchSection'));
       this.body.append(group);
@@ -68,16 +78,18 @@ export class FormationBoard {
     target.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   card(p:PlayerRecord,side:number,role:string){
-    const index=cards.indexOf(p.profile),editable=side===0&&p.status!=='Off';
+    const index=cards.indexOf(p.profile),editable=side===0&&p.status!=='Off'&&!this.sheets[side].reserved(p);
     const card=editable?this.control('',()=>this.pick(p)):node('div','');
     card.className='lineupCard';card.dataset.player=String(index);
     const label='#'+p.profile.number+' '+p.profile.name+' · '+role;
     card.title=label;card.setAttribute('aria-label',label);
     if(editable)card.setAttribute('aria-pressed',String(this.selected===p));
     const image=node('span','cardArt');
-    image.style.backgroundPosition=(index%8)/7*100+'% '+Math.floor(index/8)/4*100+'%';
+    image.style.backgroundPosition=cardPosition(p.profile);
     image.setAttribute('aria-hidden','true');
-    card.append(image,node('span','slotLabel','#'+p.profile.number+' · '+role));
+    card.append(image,node('span','slotLabel','#'+p.profile.number+' · '+(this.sheets[side].reserved(p)?'QUEUED':role)));
+    const bar=document.createElement('meter');bar.min=0;bar.max=100;bar.low=32;bar.high=65;bar.optimum=100;bar.value=p.stamina;bar.setAttribute('aria-label','Stamina');
+    card.append(bar);card.title=label+' · Stamina '+Math.round(p.stamina)+'%';
     return card;
   }
   pick(p:PlayerRecord){
@@ -89,9 +101,9 @@ export class FormationBoard {
     if(a>=0&&b>=0){
       this.reposition(a,b);this.selected=null;this.draw(p,first.profile.name+' and '+p.profile.name+' swapped positions.');return;
     }
-    if(team.changes>=5){this.draw(p,'All five substitutions have been used.');return}
+    if(team.changes+team.pending.length>=5){this.draw(p,'Five changes are used or queued.');return}
     const incoming=a<0?first:p,outgoing=a<0?p:first;
     this.substitute(a<0?b:a,incoming);this.selected=null;
-    this.draw(incoming,incoming.profile.name+' on · '+outgoing.profile.name+' off');
+    this.draw(undefined,'Queued for a stoppage · '+incoming.profile.name+' on / '+outgoing.profile.name+' off');
   }
 }

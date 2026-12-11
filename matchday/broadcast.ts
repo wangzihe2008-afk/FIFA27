@@ -24,7 +24,7 @@ function path(ctx:CanvasRenderingContext2D,points:Point[],fill?:string,stroke?:s
 function oval(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string){
   c.fillStyle=fill;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();
 }
-function makeGround(){
+function makeGround(home=0xc52a38,away=0x2456bc){
   const canvas=surface(width,height),c=canvas.getContext('2d')!;
   let seed=27;
   function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
@@ -59,7 +59,7 @@ function makeGround(){
   }
   const centre=pitch(50,32);oval(c,centre.x,centre.y,2.5,1.5,'#eef2d9');
   c.fillStyle='#27333e';c.fillRect(0,0,width,82);
-  const shirts=['#c5c3ac','#b94f48','#477186','#cba567','#cdcfc4','#394e61','#46434b','#66866e'];
+  const shirts=[tint(home,.85),tint(home,1.1),tint(home,.7),tint(home,1),tint(away,.9),'#c9c9bf','#444652'];
   for(let row=0;row<8;row++){
     c.fillStyle='#161f2a';c.fillRect(0,row*10+8,width,3);
     for(let x=-8;x<width;x+=7){
@@ -72,10 +72,26 @@ function makeGround(){
   const shade=c.createLinearGradient(0,0,0,83);shade.addColorStop(0,'#111924aa');shade.addColorStop(1,'#14262120');
   c.fillStyle=shade;c.fillRect(0,0,width,83);
   for(let x=0;x<width;x+=142){
-    const bright=(x/142)%2===0;c.fillStyle=bright?'#c7ea8b':'#213846';c.fillRect(x,82,141,15);
-    c.fillStyle=bright?'#1c392c':'#e1e8d8';c.font='italic bold 12px Arial';c.fillText('FIFA27',x+48,94);
+    const bright=(x/142)%2===0;c.fillStyle=bright?tint(home,.77):'#18232d';c.fillRect(x,82,141,15);
+    c.fillStyle='#fafaf3';c.font='italic bold 12px Arial';c.fillText('FIFA27',x+48,94);
   }
   c.fillStyle='#25302c';c.fillRect(0,98,width,3);
+  // Keep a run-off lane behind the net. The right-hand terrace belongs to the visitors.
+  for(const end of [-1,1]){
+    const kit=end<0?home:away,edge=end<0?field.left:field.right;
+    for(let y=101;y<height;y+=9){
+      const boundary=pitch(edge,field.top+(y-108)/6.75).x+end*59;
+      const start=end<0?0:boundary,span=end<0?boundary:width-boundary;
+      c.fillStyle=tint(kit,.31);c.fillRect(start,y,span,9);
+      for(let x=start+3;x<start+span-4;x+=8){
+        if(Math.floor(x/48)%7===1||random()<.05)continue;
+        const px=x+random()*2;
+        c.fillStyle=random()<.82?tint(kit,.65+random()*.55):'#a6a6a1';c.fillRect(px,y+3,5,5);
+        c.fillStyle=random()<.56?'#c29a7a':'#845c48';c.fillRect(px+1,y+1,3,3);
+      }
+      c.fillStyle=tint(kit,.64);c.fillRect(boundary-3,y,6,9);
+    }
+  }
   for(const x of [field.left,field.right]){
     const d=x===field.left?-1:1;
     const bar=mouth.height*14;
@@ -95,7 +111,7 @@ function tint(hex:number,factor:number){
 }
 
 // Pose a small articulated figure in local 3D space, then project it onto a low-resolution sprite.
-function makeSprite(player:Footballer,kit:number,angle:number,phase:number,kicking:boolean,running:boolean){
+export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean){
   const canvas=surface(48,56),c=canvas.getContext('2d')!;
   c.lineCap='round';c.lineJoin='round';
   const sine=Math.sin(angle),cosine=Math.cos(angle);
@@ -164,6 +180,12 @@ function makeSprite(player:Footballer,kit:number,angle:number,phase:number,kicki
 }
 export class Broadcast {
   ground=makeGround();
+  private groundKey='';
+  loadGround(home:number,away:number){
+    const key=home+'/'+away;
+    if(this.groundKey!==key){this.ground=makeGround(home,away);this.groundKey=key}
+    return this.ground;
+  }
   sprites=new Map<string,HTMLCanvasElement>();
   centre=width/2;
   substitution(ctx:CanvasRenderingContext2D,outgoing:Footballer,incoming:Footballer,colours:number[],time:number){
@@ -193,7 +215,7 @@ export class Broadcast {
     }
     ctx.restore();
   }
-  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null){
+  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0){
     const focus=pitch(ball.x,ball.y);
     const view=ctx.canvas.width,half=view/2;
     const target=Math.max(half,Math.min(width-half,focus.x));
@@ -211,7 +233,7 @@ export class Broadcast {
     for(const p of ordered){
       const pos=pitch(p.x,p.y),scale=.74+p.y*.0045;
       oval(ctx,pos.x+5,pos.y,10*scale,3.2*scale,'#152b2680');
-      if(p===selected){ctx.strokeStyle='#e6ff93';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(pos.x,pos.y,11*scale,3.6*scale,0,0,Math.PI*2);ctx.stroke()}
+      if(p===selected||p===guest){ctx.strokeStyle=p===guest?'#54dbff':'#e6ff93';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(pos.x,pos.y,11*scale,3.6*scale,0,0,Math.PI*2);ctx.stroke()}
       const dir=(Math.round(p.heading/(Math.PI/4))+8)%8,frame=p.moving?Math.floor(p.stride)%8:0;
       const kit=p.keeper?(p.side===0?0xe5a72f:0x46c9b9):colors[p.side];
       const key=[p.profile.name,p.side,p.number,kit,dir,frame,+p.moving,+(p.strike>0),+p.cheering,+(p.dive>0)].join('/');
@@ -227,10 +249,11 @@ export class Broadcast {
       if(p.slide>0){ctx.translate(pos.x,pos.y);ctx.rotate(Math.cos(p.heading)*.94);ctx.translate(-pos.x,-pos.y)}
       ctx.drawImage(sprite,Math.round(pos.x-24*scale),Math.round(pos.y-51*scale),48*scale,56*scale);
       ctx.restore();
-      if(p===selected){
+      if(p===selected||p===guest){
+        const power=p===guest?guestCharge:charge;
         const y=pos.y-46*scale;
-        path(ctx,[{x:pos.x-4,y:y-5},{x:pos.x+4,y:y-5},{x:pos.x,y}],'#d0ff62');
-        if(charge>0){ctx.fillStyle='#1c2b27';ctx.fillRect(pos.x-15,y-11,30,4);ctx.fillStyle='#e8fd74';ctx.fillRect(pos.x-14,y-10,28*Math.min(1,charge),2)}
+        path(ctx,[{x:pos.x-4,y:y-5},{x:pos.x+4,y:y-5},{x:pos.x,y}],p===guest?'#54dbff':'#d0ff62');
+        if(power>0){ctx.fillStyle='#1c2b27';ctx.fillRect(pos.x-15,y-11,30,4);ctx.fillStyle='#e8fd74';ctx.fillRect(pos.x-14,y-10,28*Math.min(1,power),2)}
       }
     }
     const bx=focus.x+(owner?Math.cos(owner.heading)*5:0),by=focus.y+(owner?Math.sin(owner.heading)*2:0);

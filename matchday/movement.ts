@@ -37,9 +37,11 @@ export function restartRun(p:Runner,taker:Runner,label:string,dir:number,opponen
   if(p.keeper)return {x:ownGoal(dir)+dir*3.5,y:32};
   if(label==='Corner'){
     if(attack){
-      if(p.slot>=7)return boxRun(p.slot,dir,taker.y);
+      const goal=ownGoal(-dir),wing=taker.y<32?-1:1;
+      const targets:Record<number,[number,number]>={2:[8,-4],3:[12,1],6:[15,-8],7:[13,8],8:[6,6],9:[8,2],10:[9,-8]};
+      const lane=targets[p.slot];if(lane)return {x:goal-dir*lane[0],y:32+wing*lane[1]};
       if(p.slot===5)return {x:taker.x-dir*6,y:taker.y+(taker.y<32?8:-8)};
-      if(p.slot===6)return {x:taker.x-dir*25,y:32};
+      return {x:50+dir*(p.slot===1?12:4),y:p.by};
     }else if(p.slot<=6){
       const goal=ownGoal(dir);
       const y=[0,18,27,37,46,24,40][p.slot];

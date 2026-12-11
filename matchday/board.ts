@@ -4,12 +4,17 @@ import type { PlayerRecord,TeamSheet } from './matchday';
 
 // Artwork combines FC 27 FUTWIZ item backs and player faces. Cruyff uses his FUT.GG Base Icon portrait.
 // The atlas is ordered like the club and bench lists in squads.ts.
-const cards=[cruyff,...clubs.flatMap(c=>c.squad),...benches.flat()];
-export function cardPosition(profile:PlayerRecord['profile']){
+const milanCards=[cruyff,...clubs.slice(0,2).flatMap(c=>c.squad),...benches.slice(0,2).flat()];
+const manchesterCards=clubs.slice(2).flatMap((c,i)=>[...c.squad,...benches[i+2]]);
+const cards=[...milanCards,...manchesterCards];
+export function paintCard(el:HTMLElement,profile:PlayerRecord['profile']){
+  const manchester=manchesterCards.indexOf(profile);
+  el.classList.toggle('manchesterCard',manchester>=0);
+  if(manchester>=0){el.style.backgroundPosition=(manchester%6)*20+'% '+Math.floor(manchester/6)*20+'%';return}
   const index=cards.indexOf(profile);
-  return (index%8)/7*100+'% '+Math.floor(index/8)/4*100+'%';
+  el.style.backgroundPosition=(index%8)/7*100+'% '+Math.floor(index/8)/4*100+'%';
 }
-const benchRoles=[['GK','CB','LB','CB','DM','CM','ST'],['GK','CB','CB','CM','CM','ST','ST']];
+const benchRoles=[['GK','CB','LB','CB','DM','CM','ST'],['GK','CB','CB','CM','CM','ST','ST'],['GK','CB','RB','CB','DM','RW','ST'],['GK','CB','LB','RB','CM','CAM','LW']];
 function node(tag:string,cls:string,text=''){
   const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
 }
@@ -90,7 +95,7 @@ export class FormationBoard {
     if(change){card.dataset.change=change;card.tabIndex=-1}
     if(editable)card.setAttribute('aria-pressed',String(this.selected===p));
     const image=node('span','cardArt');
-    image.style.backgroundPosition=cardPosition(p.profile);
+    paintCard(image,p.profile);
     image.setAttribute('aria-hidden','true');
     card.append(image,node('span','slotLabel','#'+p.profile.number+' · '+role));
     if(change)card.append(node('span','changeName',p.profile.name),node('span','changeLabel',change==='on'?'↑ ON':'↓ OFF'));

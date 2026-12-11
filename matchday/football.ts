@@ -22,7 +22,7 @@ export function shotSpeed(shooting:number,power:number,charge:number){
 export function shotVector(p:Point,direction:number,aim:Point,keeper:Point,shooting:number){
   const line=ownGoal(-direction);
   const lateral=Math.abs(aim.y)>.18?aim.y:(keeper.y>=32?-.45:.45);
-  const target=32+lateral*6;
+  const target=32+lateral*8.3;
   const distance=Math.max(1,Math.abs(line-p.x));
   // A deliberate touchline/back-pass direction can never turn into an automatic goal.
   const lead=aim.x*direction;

@@ -28,7 +28,31 @@ export const clubs=[
     player('Piotr Zieliński',7,82,77,77,81,83,70),
     player('Luis Henrique',11,77,90,74,72,78,70),
     player('Lautaro Martínez',10,87,80,88,76,85,51),
-    player('Marcus Thuram',9,85,86,83,75,81,50)]}
+    player('Marcus Thuram',9,85,86,83,75,81,50)]},
+  {name:'Manchester United',kits:[0xd22538,0xf1eee4],squad:[
+    player("Senne Lammens",1,82,47,18,73,37,30),
+    player("Diogo Dalot",2,78,85,63,74,77,76),
+    player("Harry Maguire",5,82,35,57,70,65,80),
+    player("Lisandro Martínez",6,82,67,59,75,75,81),
+    player("Luke Shaw",23,79,69,57,78,75,79),
+    player("Kobbie Mainoo",37,81,68,69,74,81,73),
+    player("Youri Tielemans",18,85,82,77,81,83,65),
+    player("Bruno Fernandes",8,89,67,83,89,83,65),
+    player("Bryan Mbeumo",19,84,88,84,79,84,49),
+    player("Matheus Cunha",10,84,77,85,79,84,44),
+    player("Marcus Rashford",9,82,87,82,77,80,33)]},
+  {name:'Manchester City',kits:[0x78c9ee,0x283334],squad:[
+    player("Gianluigi Donnarumma",1,89,47,18,73,37,30),
+    player("Matheus Nunes",27,83,85,70,76,79,73),
+    player("Rúben Dias",3,87,59,39,69,69,86),
+    player("Marc Guéhi",6,85,82,59,81,83,82),
+    player("Joško Gvardiol",24,85,78,71,75,78,84),
+    player("Elliot Anderson",5,84,81,76,80,82,64),
+    player("Enzo Fernández",17,86,68,75,85,81,73),
+    player("Rayan Cherki",10,86,75,75,80,88,21),
+    player("Antoine Semenyo",42,85,82,77,81,83,65),
+    player("Erling Haaland",9,91,86,91,70,80,45),
+    player("Iliman Ndiaye",7,82,79,74,78,80,62)]}
 ];
 
 // 2026–27 club shirt numbers and EA base outfield ratings. First bench slot is the keeper.
@@ -49,5 +73,23 @@ export const benches=[
     player('Henrikh Mkhitaryan',22,81,69,77,81,82,72),
     player('Ange-Yoan Bonny',14,78,87,76,73,78,33),
     player('Francesco Pio Esposito',94,77,59,78,71,73,38)
+  ],
+  [
+    player("Tom Heaton",22,67,47,18,73,37,30),
+    player("Matthijs de Ligt",4,82,62,61,62,67,82),
+    player("Noussair Mazraoui",3,80,75,66,76,80,77),
+    player("Leny Yoro",15,80,69,41,60,64,79),
+    player("Manuel Ugarte",25,77,62,65,72,76,77),
+    player("Amad",16,80,85,74,75,83,54),
+    player("Benjamin Šeško",30,82,83,80,65,78,46)
+  ],
+  [
+    player("Gerónimo Rulli",28,80,47,18,73,37,30),
+    player("Abdukodir Khusanov",45,82,85,39,59,64,77),
+    player("Rayan Aït-Nouri",21,81,84,53,76,84,77),
+    player("Rico Lewis",82,77,76,54,74,79,73),
+    player("Mateo Kovačić",8,81,67,74,81,83,73),
+    player("Phil Foden",47,84,81,81,82,89,57),
+    player("Jérémy Doku",11,84,91,71,72,87,32)
   ]
 ];

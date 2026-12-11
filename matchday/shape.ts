@@ -1,3 +1,4 @@
+import {formation} from './formation';
 import {field, ownGoal} from './football';
 type Point={x:number,y:number};
 const cap=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
@@ -7,8 +8,8 @@ export function backFour(slot:number,dir:number,ball:Point,opponents:Point[],cro
   const own=ownGoal(dir), depth=(ball.x-own)*dir;
   const centreBack=slot===2||slot===3;
   const line=cap(.65*depth-3,11,43);
-  const lanes=[0,7,24,40,57];
-  let y=lanes[slot]+cap((ball.y-32)*.21,-6,6);
+  const lane=formation.slots[slot].y;
+  let y=(dir>0?lane:64-lane)+cap((ball.y-32)*.21,-6,6);
   let x=own+dir*(line+(centreBack?0:3));
   if(depth<31||cross){
     // Each defender protects a distinct lane, even when the whole attack moves to one wing.

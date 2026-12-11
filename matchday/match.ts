@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import {Broadcast, type Footballer} from './broadcast';
 
 import { clubs, cruyff } from './squads';
+import {formation} from './formation';
 import {backFour,boxRun,predictLanding} from './shape';
 import { field, ownGoal, boundary, mouth, shotSpeed, shotVector } from './football';
 
@@ -33,7 +34,7 @@ function previewKits(){
 }
 setup.addEventListener('change',previewKits);
 previewKits();
-const lineup=[[4,32],[22,9],[18,24],[18,40],[22,55],[42,12],[38,31],[42,50],[65,10],[56,32],[65,54]];
+
 const clamp=Phaser.Math.Clamp;
 const distance=(a:{x:number,y:number},b:{x:number,y:number})=>Math.hypot(a.x-b.x,a.y-b.y);
 
@@ -59,6 +60,17 @@ class Match extends Phaser.Scene {
       if(reason==='interval'){this.half=2;this.restart(1)}
     },
     restart:()=>this.begin(), exit:()=>this.exitMatch(),
+    reposition:(a,b)=>{
+      const team=this.sheets[0];
+      if(a===b||a===0||b===0)return;
+      [team.lineup[a],team.lineup[b]]=[team.lineup[b],team.lineup[a]];
+      const first=this.players[a],second=this.players[b];
+      [first.bx,second.bx]=[second.bx,first.bx];
+      [first.by,second.by]=[second.by,first.by];
+      first.slot=b;second.slot=a;
+      [this.players[a],this.players[b]]=[second,first];
+      this.showMatch(0);
+    },
     replace:(slot,incoming)=>{
       if(!this.sheets[0].replace(slot,incoming))return;
       const old=this.players[slot];
@@ -125,7 +137,8 @@ class Match extends Phaser.Scene {
   direction(side:number){return (side===0?1:-1)*(this.half===1?1:-1)}
   restart(side:number){
     this.players=[];this.broadcast.sprites.clear();this.broadcast.centre=this.broadcast.ground.width/2;
-    for(let s=0;s<2;s++)lineup.forEach(([x,y],i)=>{
+    for(let s=0;s<2;s++)formation.slots.forEach(({x,y:lane},i)=>{
+      const y=this.direction(s)>0?lane:64-lane;
       const startX=Math.min(x,47);
       const bx=this.direction(s)>0?x:100-x;
       const record=this.sheets[s].lineup[i],profile=record.profile;
@@ -193,7 +206,7 @@ class Match extends Phaser.Scene {
   receivePass(p:Player){
     if(!this.passFrom)return;
     if(this.passFrom.side!==p.side)p.record.tackles++;
-    else if(this.passFrom.slot!==p.slot)this.passFrom.record.passes++;
+    else if(this.passFrom.record!==p.record)this.passFrom.record.passes++;
     this.passFrom=null;
   }
   aerialJump(p:Player){
@@ -318,8 +331,15 @@ class Match extends Phaser.Scene {
       return;
     }
     if(this.menu.box.open){
-      if(pressed(12)||pressed(14))this.menu.navigate(-1);
-      if(pressed(13)||pressed(15))this.menu.navigate(1);
+      if(this.menu.page==='subs'){
+        if(pressed(12))this.menu.boardMove('up');
+        if(pressed(13))this.menu.boardMove('down');
+        if(pressed(14))this.menu.boardMove('left');
+        if(pressed(15))this.menu.boardMove('right');
+      }else{
+        if(pressed(12)||pressed(14))this.menu.navigate(-1);
+        if(pressed(13)||pressed(15))this.menu.navigate(1);
+      }
       if(pressed(0))this.menu.choose();
       else if(pressed(1))this.menu.back();
       if(pad && Math.abs(pad.axes[3]||0)>.25)this.menu.box.scrollTop+=pad.axes[3]*ms*.55;

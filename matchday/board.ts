@@ -1,0 +1,97 @@
+import { benches, clubs, cruyff } from './squads';
+import { formation } from './formation';
+import type { PlayerRecord,TeamSheet } from './matchday';
+
+// Artwork combines FC 27 FUTWIZ item backs and player faces. Cruyff uses his FUT.GG Base Icon portrait.
+// The atlas is ordered like the club and bench lists in squads.ts.
+const cards=[cruyff,...clubs.flatMap(c=>c.squad),...benches.flat()];
+const benchRoles=[['GK','CB','LB','CB','DM','CM','ST'],['GK','CB','CB','CM','CM','ST','ST']];
+function node(tag:string,cls:string,text=''){
+  const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;
+}
+
+export class FormationBoard {
+  selected:PlayerRecord|null=null;
+  hint=node('p','swapHint');
+  changes=node('span','changeCount');
+  constructor(private body:HTMLElement,private sheets:TeamSheet[],private names:string[],
+    private substitute:(slot:number,p:PlayerRecord)=>void,private reposition:(a:number,b:number)=>void,
+    private leave:()=>void){}
+  control(label:string,act:()=>void){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=act;return b;
+  }
+  jump(bench:boolean){
+    const area=this.body.querySelector(bench?'.benchSection':'.pitchSection')!;
+    const first=area.querySelector<HTMLButtonElement>('button[data-player]');
+    if(first)first.focus({preventScroll:true});
+    area.scrollIntoView({block:'start'});
+  }
+  draw(focus?:PlayerRecord,message=''){
+    const oldScroll=this.body.closest('dialog')!.scrollTop;
+    this.body.replaceChildren();
+    const nav=node('div','boardNav');
+    nav.append(this.control('Back',this.leave),this.control('Starting XI',()=>this.jump(false)),
+      this.control('Bench',()=>this.jump(true)),this.changes);
+    this.changes.textContent=this.sheets[0].changes+' / 5 substitutions';
+    this.hint.setAttribute('role','status');
+    this.hint.textContent=message||'Select two players to swap. You can start on the pitch or the bench.';
+    this.body.append(nav,this.hint);
+    for(const bench of [false,true]){
+      const group=node('div','teamPair '+(bench?'benchSection':'pitchSection'));
+      this.body.append(group);
+      this.sheets.forEach((team,side)=>{
+        const panel=node('section','squadPanel');
+        const head=node('div','boardHeading');
+        head.append(node('h3','',this.names[side]),node('span','',bench?'Bench':formation.name+(side?' · Opponent':' · Your team')));
+        panel.append(head);group.append(panel);
+        if(bench){
+          const row=node('div','benchCards');panel.append(row);
+          for(const p of team.roster.filter(p=>p.status!=='Playing')){
+            const club=clubs.findIndex(c=>c.name===this.names[side]);
+            const idx=benches[club].indexOf(p.profile);
+            row.append(this.card(p,side,p.status==='Off'?'OFF':benchRoles[club][idx]));
+          }
+        }else{
+          const pitch=node('div','formationPitch');panel.append(pitch);
+          for(const slots of formation.rows){
+            const row=node('div','tacticRow');pitch.append(row);
+            slots.forEach(slot=>row.append(this.card(team.lineup[slot],side,formation.slots[slot].role)));
+          }
+        }
+      });
+      if(!bench)this.body.append(this.control('Go to bench',()=>this.jump(true)));
+    }
+    const id=focus?cards.indexOf(focus.profile):-1;
+    const target=this.body.querySelector<HTMLButtonElement>('button[data-player="'+id+'"]')||
+      this.body.querySelector<HTMLButtonElement>('.pitchSection button')!;
+    target.focus({preventScroll:true});this.body.closest('dialog')!.scrollTop=oldScroll;
+    target.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  card(p:PlayerRecord,side:number,role:string){
+    const index=cards.indexOf(p.profile),editable=side===0&&p.status!=='Off';
+    const card=editable?this.control('',()=>this.pick(p)):node('div','');
+    card.className='lineupCard';card.dataset.player=String(index);
+    const label='#'+p.profile.number+' '+p.profile.name+' · '+role;
+    card.title=label;card.setAttribute('aria-label',label);
+    if(editable)card.setAttribute('aria-pressed',String(this.selected===p));
+    const image=node('span','cardArt');
+    image.style.backgroundPosition=(index%8)/7*100+'% '+Math.floor(index/8)/4*100+'%';
+    image.setAttribute('aria-hidden','true');
+    card.append(image,node('span','slotLabel','#'+p.profile.number+' · '+role));
+    return card;
+  }
+  pick(p:PlayerRecord){
+    const team=this.sheets[0],first=this.selected;
+    if(!first||first===p){this.selected=first?null:p;this.draw(p,first?'Selection cleared.':p.profile.name+' selected. Choose a second player.');return}
+    const a=team.lineup.indexOf(first),b=team.lineup.indexOf(p);
+    if(a<0&&b<0){this.selected=p;this.draw(p,p.profile.name+' selected. Choose a player on the pitch.');return}
+    if(first.keeper!==p.keeper){this.draw(p,'Choose another goalkeeper for the goalkeeper slot.');return}
+    if(a>=0&&b>=0){
+      this.reposition(a,b);this.selected=null;this.draw(p,first.profile.name+' and '+p.profile.name+' swapped positions.');return;
+    }
+    if(team.changes>=5){this.draw(p,'All five substitutions have been used.');return}
+    const incoming=a<0?first:p,outgoing=a<0?p:first;
+    this.substitute(a<0?b:a,incoming);this.selected=null;
+    this.draw(incoming,incoming.profile.name+' on · '+outgoing.profile.name+' off');
+  }
+}

@@ -1,9 +1,11 @@
+import { FormationBoard } from './board';
 import { rating, type PlayerRecord, type TeamSheet } from './matchday';
 
 type Reason='pause'|'interval'|'full';
 type Actions={
   names:()=>string[], score:()=>string, sheets:()=>TeamSheet[],
   resume:(reason:Reason)=>void, restart:()=>void, exit:()=>void,
+  reposition:(a:number,b:number)=>void,
   replace:(slot:number,incoming:PlayerRecord)=>void
 };
 export class MatchMenu {
@@ -14,6 +16,9 @@ export class MatchMenu {
   constructor(private actions:Actions){
     this.box.addEventListener('cancel',e=>{e.preventDefault();this.back()});
     this.box.addEventListener('keydown',e=>{
+      if(this.page==='subs' && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();this.boardMove(e.key.slice(5).toLowerCase());return;
+      }
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){
         e.preventDefault();this.navigate(e.key==='ArrowUp'?-1:1);
       }
@@ -36,7 +41,7 @@ export class MatchMenu {
     this.actions.resume(this.reason);
   }
   reset(page:string,title:string){
-    this.page=page;
+    this.page=page;this.box.classList.toggle('withBoard',page==='subs');
     this.box.querySelector('h2')!.textContent=title;
     this.box.querySelector('.scoreline')!.textContent=this.actions.score();
     this.body.replaceChildren();this.box.scrollTop=0;
@@ -58,29 +63,26 @@ export class MatchMenu {
     this.button('Restart match',this.actions.restart);
     this.button('Exit to Kick Off',this.actions.exit);this.first();
   }
-  subs(message=''){
-    const team=this.actions.sheets()[0];
-    this.reset('subs','Substitutions');
-    this.button('Back',()=>this.main());
-    this.label(message||this.actions.names()[0]+' · '+team.changes+'/5 changes');
-    if(team.changes<5){
-      this.label('Choose a player to take off');
-      team.lineup.forEach((p,slot)=>{
-        const b=this.button('#'+p.profile.number+' '+p.profile.name,()=>this.bench(slot));
-        b.disabled=!team.eligible(slot).length;
-      });
-    }
-    this.first();
+  subs(){
+    this.reset('subs','Team management');
+    new FormationBoard(this.body,this.actions.sheets(),this.actions.names(),this.actions.replace,
+      this.actions.reposition,()=>this.main()).draw();
   }
-  bench(slot:number){
-    const team=this.actions.sheets()[0];
-    this.reset('bench','Choose a substitute');
-    this.button('Back',()=>this.subs());
-    this.label('Coming off · '+team.lineup[slot].profile.name);
-    for(const p of team.eligible(slot))this.button('#'+p.profile.number+' '+p.profile.name,()=>{
-      this.actions.replace(slot,p);this.subs(p.profile.name+' on · '+team.changes+'/5 changes');
-    });
-    this.first();
+  boardMove(direction:string){
+    const buttons=Array.from(this.body.querySelectorAll<HTMLButtonElement>('button:enabled'));
+    const current=document.activeElement as HTMLElement;
+    if(!buttons.includes(current as HTMLButtonElement)){buttons[0]?.focus();return}
+    const centre=(el:HTMLElement)=>{
+      const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
+    };
+    const origin=centre(current),vertical=direction==='up'||direction==='down';
+    const sign=direction==='up'||direction==='left'?-1:1;
+    const options=buttons.filter(b=>b!==current).map(b=>{
+      const point=centre(b),dx=point.x-origin.x,dy=point.y-origin.y;
+      return {b,forward:sign*(vertical?dy:dx),lateral:Math.abs(vertical?dx:dy)};
+    }).filter(v=>v.forward>4 && (vertical || v.lateral<20))
+      .sort((a,b)=>(a.forward+a.lateral*.8)-(b.forward+b.lateral*.8));
+    options[0]?.b.focus();
   }
   roster(side:number,ratings:boolean){
     const names=this.actions.names(),team=this.actions.sheets()[side];

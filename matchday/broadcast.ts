@@ -1,18 +1,18 @@
-import {mouth} from './football';
+import {mouth,field} from './football';
 // All dimensions in this renderer are visual units. Match physics stays in pitch coordinates.
 export type Footballer = {
   x:number, y:number, side:number, number:number,
   dive:number, diveDir:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
 };
 type Point = {x:number, y:number};
-const width=2048, height=584;
+const width=2400, height=644;
 function surface(w:number,h:number){
   const canvas=document.createElement('canvas');
   canvas.width=w; canvas.height=h;
   return canvas;
 }
 function pitch(x:number,y:number):Point{
-  return {x:width/2+(x-50)*(15.8+y*.041)+y*.42, y:108+y*6.75};
+  return {x:width/2+(x-50)*(15.8+y*.041)+y*.42, y:108+(y-field.top)*6.75};
 }
 function path(ctx:CanvasRenderingContext2D,points:Point[],fill?:string,stroke?:string){
   ctx.beginPath(); ctx.moveTo(points[0].x,points[0].y);
@@ -30,8 +30,8 @@ function makeGround(){
   const turf=c.createLinearGradient(0,80,0,height);
   turf.addColorStop(0,'#416842');turf.addColorStop(.4,'#578446');turf.addColorStop(1,'#58823d');
   c.fillStyle=turf;c.fillRect(0,0,width,height);
-  for(let i=-2;i<18;i+=2){
-    path(c,[pitch(i*6.25,-4),pitch((i+1)*6.25,-4),pitch((i+1)*6.25,71),pitch(i*6.25,71)],'#dae98416');
+  for(let i=-2;i<21;i+=2){
+    path(c,[pitch(i*6.25,-7),pitch((i+1)*6.25,-7),pitch((i+1)*6.25,71),pitch(i*6.25,71)],'#dae98416');
   }
   for(let i=0;i<130000;i++){
     const x=random()*width,y=95+random()*(height-95);
@@ -41,16 +41,16 @@ function makeGround(){
   const arc=(x:number,y:number,r:number,a:number,b:number)=>{
     const pts=[];for(let i=0;i<=48;i++){const t=a+(b-a)*i/48;pts.push([x+r*Math.cos(t),y+r*Math.sin(t)])}line(pts);
   };
-  c.lineWidth=2;line([[0,0],[100,0],[100,64],[0,64],[0,0]]);line([[50,0],[50,64]]);
+  c.lineWidth=2;line([[field.left,field.top],[field.right,field.top],[field.right,field.bottom],[field.left,field.bottom],[field.left,field.top]]);line([[50,field.top],[50,field.bottom]]);
   arc(50,32,8.7,0,2*Math.PI);
-  for(const x of [0,100]){
-    const d=x===0?1:-1;
+  for(const x of [field.left,field.right]){
+    const d=x===field.left?1:-1;
     for(const [depth,span] of [[16,19],[5.4,9]]){
       line([[x,32-span],[x+d*depth,32-span],[x+d*depth,32+span],[x,32+span]]);
     }
-    arc(x+d*10.5,32,8.6,x===0?-.875:Math.PI-.875,x===0?.875:Math.PI+.875);
+    arc(x+d*10.5,32,8.6,x===field.left?-.875:Math.PI-.875,x===field.left?.875:Math.PI+.875);
     const dot=pitch(x+d*10.5,32);oval(c,dot.x,dot.y,2.5,1.5,'#f0eed9');
-    for(const y of [0,64]){
+    for(const y of [field.top,field.bottom]){
       const f=pitch(x,y);c.fillStyle='#efebd3';c.fillRect(f.x,f.y-15,1.5,15);
       path(c,[{x:f.x,y:f.y-16},{x:f.x+8,y:f.y-14},{x:f.x,y:f.y-11}],'#eaa340');
     }
@@ -74,8 +74,8 @@ function makeGround(){
     c.fillStyle=bright?'#1c392c':'#e1e8d8';c.font='italic bold 12px Arial';c.fillText('FIFA27',x+48,94);
   }
   c.fillStyle='#25302c';c.fillRect(0,98,width,3);
-  for(const x of [0,100]){
-    const d=x===0?-1:1;
+  for(const x of [field.left,field.right]){
+    const d=x===field.left?-1:1;
     const bar=mouth.height*14;
     const goal=(depth:number,y:number,z:number)=>{const p=pitch(x+d*depth,y);p.y-=z;return p};
     path(c,[goal(0,mouth.low,bar),goal(2,mouth.low,bar*.72),goal(2,mouth.high,bar*.72),goal(0,mouth.high,bar)],'#e6f3ee36');
@@ -150,14 +150,19 @@ export class Broadcast {
   ground=makeGround();
   sprites=new Map<string,HTMLCanvasElement>();
   centre=width/2;
-  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number){
+  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null){
     const focus=pitch(ball.x,ball.y);
     const target=Math.max(520,Math.min(width-520,focus.x));
     this.centre+=(target-this.centre)*(1-Math.exp(-6*dt));
     const left=Math.round(this.centre-500);
     ctx.save();ctx.translate(500,292);ctx.scale(1.075,1.075);ctx.translate(-500,-292);
-    ctx.imageSmoothingEnabled=false;ctx.drawImage(this.ground,left,0,1000,height,0,0,1000,height);
-    ctx.save();ctx.translate(-left,0);
+    const top=Math.round(Math.max(0,Math.min(height-584,(ball.y-field.top)/(field.bottom-field.top)*(height-584))));
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(this.ground,left,top,1000,584,0,0,1000,584);
+    ctx.save();ctx.translate(-left,-top);
+    if(marker){
+      const mark=pitch(marker.x,marker.y);
+      ctx.strokeStyle='#f5f3a8';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(mark.x,mark.y,10,4,0,0,Math.PI*2);ctx.stroke();
+    }
     const ordered=[...players].sort((a,b)=>a.y-b.y);
     for(const p of ordered){
       const pos=pitch(p.x,p.y),scale=.74+p.y*.0045;

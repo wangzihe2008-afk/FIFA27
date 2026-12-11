@@ -1,0 +1,106 @@
+import { rating, type PlayerRecord, type TeamSheet } from './matchday';
+
+type Reason='pause'|'interval'|'full';
+type Actions={
+  names:()=>string[], score:()=>string, sheets:()=>TeamSheet[],
+  resume:(reason:Reason)=>void, restart:()=>void, exit:()=>void,
+  replace:(slot:number,incoming:PlayerRecord)=>void
+};
+export class MatchMenu {
+  box=document.querySelector<HTMLDialogElement>('#matchMenu')!;
+  body=this.box.querySelector<HTMLElement>('.menuBody')!;
+  reason:Reason='pause';
+  page='main';
+  constructor(private actions:Actions){
+    this.box.addEventListener('cancel',e=>{e.preventDefault();this.back()});
+    this.box.addEventListener('keydown',e=>{
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        e.preventDefault();this.navigate(e.key==='ArrowUp'?-1:1);
+      }
+    });
+  }
+  open(reason:Reason){
+    this.reason=reason;
+    if(!this.box.open)this.box.showModal();
+    this.main();
+  }
+  close(){if(this.box.open)this.box.close()}
+  navigate(delta:number){
+    const buttons=Array.from(this.body.querySelectorAll<HTMLButtonElement>('button:enabled'));
+    const index=buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[(index+delta+buttons.length)%buttons.length]?.focus();
+  }
+  choose(){if(this.box.contains(document.activeElement))(document.activeElement as HTMLElement).click()}
+  back(){
+    if(this.page!=='main'||this.reason==='full'){this.main();return}
+    this.actions.resume(this.reason);
+  }
+  reset(page:string,title:string){
+    this.page=page;
+    this.box.querySelector('h2')!.textContent=title;
+    this.box.querySelector('.scoreline')!.textContent=this.actions.score();
+    this.body.replaceChildren();this.box.scrollTop=0;
+  }
+  button(label:string,action:()=>void){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;
+    this.body.append(b);return b;
+  }
+  label(text:string){
+    const h=document.createElement('h3');h.textContent=text;this.body.append(h);
+  }
+  first(){this.body.querySelector('button')?.focus()}
+  main(){
+    this.reset('main',this.reason==='interval'?'Half-time':this.reason==='full'?'Full-time':'Match paused');
+    if(this.reason!=='full')this.button(this.reason==='interval'?'Start second half':'Resume match',()=>this.actions.resume(this.reason));
+    if(this.reason!=='full')this.button('Substitutions',()=>this.subs());
+    this.button('Team sheets',()=>this.roster(0,false));
+    this.button('Player ratings',()=>this.roster(0,true));
+    this.button('Restart match',this.actions.restart);
+    this.button('Exit to Kick Off',this.actions.exit);this.first();
+  }
+  subs(message=''){
+    const team=this.actions.sheets()[0];
+    this.reset('subs','Substitutions');
+    this.button('Back',()=>this.main());
+    this.label(message||this.actions.names()[0]+' · '+team.changes+'/5 changes');
+    if(team.changes<5){
+      this.label('Choose a player to take off');
+      team.lineup.forEach((p,slot)=>{
+        const b=this.button('#'+p.profile.number+' '+p.profile.name,()=>this.bench(slot));
+        b.disabled=!team.eligible(slot).length;
+      });
+    }
+    this.first();
+  }
+  bench(slot:number){
+    const team=this.actions.sheets()[0];
+    this.reset('bench','Choose a substitute');
+    this.button('Back',()=>this.subs());
+    this.label('Coming off · '+team.lineup[slot].profile.name);
+    for(const p of team.eligible(slot))this.button('#'+p.profile.number+' '+p.profile.name,()=>{
+      this.actions.replace(slot,p);this.subs(p.profile.name+' on · '+team.changes+'/5 changes');
+    });
+    this.first();
+  }
+  roster(side:number,ratings:boolean){
+    const names=this.actions.names(),team=this.actions.sheets()[side];
+    this.reset('roster',ratings?'Player ratings':'Team sheets');
+    this.button('Back',()=>this.main());
+    this.button('View '+names[1-side],()=>this.roster(1-side,ratings));
+    this.label(names[side]);
+    const table=document.createElement('table');
+    const row=(values:string[],header=false)=>{
+      const tr=table.insertRow();
+      for(const value of values){
+        const cell=document.createElement(header?'th':'td');cell.textContent=value;tr.append(cell);
+      }
+    };
+    row(ratings?['Player','Status','Rating','Goals','Passes¹','Shots²','Ball wins','Saves']:['No.','Player','Status','OVR'],true);
+    for(const p of [...team.lineup,...team.roster.filter(x=>x.status!=='Playing')]){
+      row(ratings?['#'+p.profile.number+' '+p.profile.name,p.status,rating(p),String(p.goals),p.passes+'/'+p.attempts,p.onTarget+'/'+p.shots,String(p.tackles),String(p.saves)]:[String(p.profile.number),p.profile.name,p.status,String(p.profile.overall)]);
+    }
+    const wrap=document.createElement('div');wrap.className='statTable';wrap.append(table);this.body.append(wrap);
+    if(ratings){const note=document.createElement('p');note.textContent='¹ Completed / attempted    ² On target / attempted';this.body.append(note)}
+    this.first();
+  }
+}

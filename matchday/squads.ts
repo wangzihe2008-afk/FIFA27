@@ -30,3 +30,24 @@ export const clubs=[
     player('Lautaro Martínez',10,87,80,88,76,85,51),
     player('Marcus Thuram',9,85,86,83,75,81,50)]}
 ];
+
+// 2026–27 club shirt numbers and EA base outfield ratings. First bench slot is the keeper.
+export const benches=[
+  [
+    player('Pietro Terracciano',1,76,41,20,72,40,30),
+    player('Koni De Winter',5,75,73,40,60,67,76),
+    player('Davide Bartesaghi',33,74,78,58,67,66,70),
+    player('Strahinja Pavlović',31,78,72,50,60,70,76),
+    player('Ardon Jashari',30,76,75,67,75,73,72),
+    player('Yunus Musah',80,73,88,69,71,78,70),
+    player('Francesco Camarda',73,66,76,66,51,66,24)
+  ],[
+    player('Josep Martínez',1,76,26,19,69,40,30),
+    player('Benjamin Pavard',28,80,75,66,75,70,81),
+    player('Yann Aurel Bisseck',31,78,78,57,64,72,77),
+    player('Petar Sučić',8,78,73,71,77,81,64),
+    player('Henrikh Mkhitaryan',22,81,69,77,81,82,72),
+    player('Ange-Yoan Bonny',14,78,87,76,73,78,33),
+    player('Francesco Pio Esposito',94,77,59,78,71,73,38)
+  ]
+];

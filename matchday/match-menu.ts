@@ -1,9 +1,9 @@
-import { FormationBoard } from './board';
+import { FormationBoard, paintCard } from './board';
 import { rating, type PlayerRecord, type TeamSheet } from './matchday';
 
 type Reason='pause'|'interval'|'full';
 type Actions={
-  names:()=>string[], score:()=>string, sheets:()=>TeamSheet[],
+  facts:()=>string[][], names:()=>string[], score:()=>string, sheets:()=>TeamSheet[],
   resume:(reason:Reason)=>void, restart:()=>void, exit:()=>void,
   reposition:(a:number,b:number)=>void,
   replace:(slot:number,incoming:PlayerRecord)=>void
@@ -41,9 +41,10 @@ export class MatchMenu {
     this.actions.resume(this.reason);
   }
   reset(page:string,title:string){
-    this.page=page;this.box.classList.toggle('withBoard',page==='subs');
+    this.page=page;this.box.dataset.page=page;this.box.classList.toggle('withBoard',page==='subs');
     this.box.querySelector('h2')!.textContent=title;
-    this.box.querySelector('.scoreline')!.textContent=this.actions.score();
+    const score=this.box.querySelector('.scoreline')!;
+    score.replaceChildren(document.querySelector('#scoreHome img')!.cloneNode(),this.actions.score(),document.querySelector('#scoreAway img')!.cloneNode());
     this.body.replaceChildren();this.box.scrollTop=0;
   }
   button(label:string,action:()=>void){
@@ -58,9 +59,26 @@ export class MatchMenu {
     this.reset('main',this.reason==='interval'?'Half-time':this.reason==='full'?'Full-time':'Match paused');
     if(this.reason!=='full')this.button(this.reason==='interval'?'Start second half':'Resume match',()=>this.actions.resume(this.reason));
     if(this.reason!=='full')this.button('Substitutions',()=>this.subs());
-    this.button('Player ratings',()=>this.roster(0));
+    const facts=this.button('Match facts',()=>{this.reset('facts','Match facts · Overview');this.button('Back',()=>this.main());this.facts(false);this.first()});
+    const ratings=this.button('Player performance',()=>this.roster(0));
     this.button('Restart match',this.actions.restart);
-    this.button('Exit to Kick Off',this.actions.exit);this.first();
+    this.button('Exit to Kick Off',this.actions.exit);
+    const preview=document.createElement('aside');preview.className='matchPreview';this.body.append(preview);
+    const update=(b:HTMLElement)=>{
+      preview.replaceChildren();
+      if(b===ratings){
+        const top=this.actions.sheets().flatMap(t=>t.roster).filter(p=>p.status!=='Bench').sort((a,b)=>Number(rating(b))-Number(rating(a))).slice(0,5);
+        for(const p of top){const row=document.createElement('p');row.textContent='#'+p.profile.number+'  '+p.profile.name+'   ·   '+rating(p);const face=document.createElement('i');paintCard(face,p.profile);row.prepend(face);preview.append(row)}
+      }else this.facts(true,preview);
+    };
+    this.body.querySelectorAll('button').forEach(b=>{b.onfocus=b.onmouseenter=()=>update(b)});
+    this.first();
+  }
+  facts(compact:boolean,target:HTMLElement=this.body){
+    const table=document.createElement('table');table.className='facts';
+    const heading=table.insertRow();for(const v of [document.querySelector('#scoreHome span')!.textContent,'Overview',document.querySelector('#scoreAway span')!.textContent])heading.insertCell().textContent=v;
+    this.actions.facts().filter((_,i)=>!compact||[0,2,4].includes(i)).forEach(values=>{const row=table.insertRow();for(const v of values)row.insertCell().textContent=v});
+    target.append(table);
   }
   subs(){
     this.reset('subs','Team management');
@@ -85,7 +103,7 @@ export class MatchMenu {
   }
   roster(side:number){
     const names=this.actions.names(),team=this.actions.sheets()[side];
-    this.reset('roster','Player ratings');
+    this.reset('roster','Player performance · Overview');
     this.button('Back',()=>this.main());
     this.button('View '+names[1-side],()=>this.roster(1-side));
     this.label(names[side]);

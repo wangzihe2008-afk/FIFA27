@@ -62,6 +62,7 @@ class Match extends Phaser.Scene {
   dead:{label:string, side:number, delay:number}|null=null;
   cross:{side:number, wingY:number, receiver:Player}|null=null;
   scorer:Player|null=null;
+  dribbleTouch:{player:Player,dx:number,dy:number,startX:number,startY:number,elapsed:number}|null=null;
   celebration:{side:number, player:Player, remaining:number, elapsed:number, pose:number, label:string}|null=null;
   kickoffDelay=0;firstKick=0;lastCelebration=-1;padIds=['',''];
   onPitch(){return this.players.filter(p=>p.record.status!=='Sent off')}
@@ -237,6 +238,7 @@ class Match extends Phaser.Scene {
   }
   direction(side:number){return (side===0?1:-1)*(this.half===1?1:-1)}
   restart(side:number){
+    this.dribbleTouch=null;
     this.lastSide=-1;this.spell=0;
     sound.ambience(.035);
     this.players=[];this.broadcast.sprites.clear();this.broadcast.centre=this.broadcast.ground.width/2;
@@ -286,6 +288,7 @@ class Match extends Phaser.Scene {
   }
   kick(dx:number,dy:number,speed:number,lift=0,fromZ=0){
     if(!this.owner)return;
+    this.dribbleTouch=null;
     const norm=Math.hypot(dx,dy)||1;
     this.clearActions();this.controlledSide=this.owner.side;
     this.ball={x:this.ball.x,y:this.ball.y,vx:dx/norm*speed,vy:dy/norm*speed,z:fromZ,vz:lift};
@@ -371,8 +374,26 @@ class Match extends Phaser.Scene {
     if(!this.active||this.menu.box.open||this.dead||this.celebration||this.exchange||this.kickoffDelay>0||this.owner!==p||seat.skillCooldown>0||p.slide>0||p.attempt)return;
     const n=Math.hypot(dx,dy);if(n<.1)return;
     dx/=n;dy/=n;seat.facing={x:dx,y:dy};
-    this.kick(dx,dy,9+p.profile.dribbling*.04,0,.05);
-    this.lock=.12;seat.skillCooldown=.48;p.strike=.3;this.clearActions();sound.play('touch');
+    // A skill is a controlled touch, not a pass: ownership and selection stay on this player.
+    this.dribbleTouch={player:p,dx,dy,startX:this.ball.x-p.x,startY:this.ball.y-p.y,elapsed:0};
+    p.heading=Math.atan2(dy,dx);this.ball.vx=0;this.ball.vy=0;this.ball.vz=0;
+    seat.skillCooldown=.48;p.strike=.3;this.clearActions();sound.play('touch');
+  }
+  controlledTouch(p:Player,normal:{x:number,y:number},dt:number){
+    const touch=this.dribbleTouch;
+    if(!touch)return normal;
+    if(touch.player!==p){this.dribbleTouch=null;return normal}
+    touch.elapsed+=dt;
+    const range=1.1+p.profile.dribbling*.003;
+    const peak={x:touch.dx*range,y:touch.dy*range};
+    const out=touch.elapsed<.14;
+    const t=clamp(out?touch.elapsed/.14:(touch.elapsed-.14)/.28,0,1),ease=t*t*(3-2*t);
+    const from=out?{x:touch.startX,y:touch.startY}:peak;
+    const to=out?peak:{x:normal.x-p.x,y:normal.y-p.y};
+    const point={x:p.x+from.x+(to.x-from.x)*ease,y:p.y+from.y+(to.y-from.y)*ease};
+    this.ball.z=.06*Math.sin(Math.min(1,touch.elapsed/.42)*Math.PI);
+    if(touch.elapsed>=.42){this.dribbleTouch=null;this.ball.z=0}
+    return point;
   }
   crossOrSlide(side=0){
     if(this.dead?.label==='Penalty')return;
@@ -457,6 +478,7 @@ class Match extends Phaser.Scene {
     this.mark(p);
   }
   award(label:string,side:number,x:number,y:number){
+    this.dribbleTouch=null;
     this.clearActions();this.cross=null;
     this.passFrom=null;this.shotFrom=null;
     const taker=label==='Goal kick'?this.players[side*11]:this.onPitch().filter(p=>p.side===side&&!p.keeper).reduce((a,b)=>distance(a,{x,y})<distance(b,{x,y})?a:b);
@@ -483,6 +505,7 @@ class Match extends Phaser.Scene {
     this.mark(taker);
   }
   goal(side:number,player:Player){
+    this.dribbleTouch=null;
     this.clearActions();this.cross=null;el('disciplineBanner').hidden=true;this.goals[side]++;sound.ambience(.085);
     if(player.side===side)player.record.goals++;
     if(this.shotFrom?.side===side)this.shotFrom.record.onTarget++;
@@ -682,6 +705,7 @@ class Match extends Phaser.Scene {
       return;
     }
     const dt=Math.min(ms/1000,.06);
+    if(this.dribbleTouch&&this.dribbleTouch.player!==this.owner)this.dribbleTouch=null;
     this.repairControl();
     if(this.kickoffDelay>0){
       this.kickoffDelay=Math.max(0,this.kickoffDelay-dt);
@@ -827,11 +851,12 @@ class Match extends Phaser.Scene {
       this.controlledSide=this.owner.side;
       const p=this.owner,cycle=(p.stride%5)/5;
       const lead=p.moving?.35+(1-cycle)*(p.runSpeed>12?1.95:.85):.38;
-      const touchX=p.x+Math.cos(p.heading)*lead,touchY=p.y+Math.sin(p.heading)*lead;
+      const touch=this.controlledTouch(p,{x:p.x+Math.cos(p.heading)*lead,y:p.y+Math.sin(p.heading)*lead},dt);
+      const touchX=touch.x,touchY=touch.y;
       this.ball.x=touchX;this.ball.y=touchY;
-      if(p.moving && (touchY<field.top || touchY>field.bottom)){
+      if((p.moving||this.dribbleTouch) && (touchY<field.top || touchY>field.bottom)){
         this.award('Throw-in',1-p.side,p.x,touchY<field.top?field.top:field.bottom);
-      }else if(p.moving && (touchX<field.left || touchX>field.right)){
+      }else if((p.moving||this.dribbleTouch) && (touchX<field.left || touchX>field.right)){
         const attacker=(touchX>field.right)===(this.direction(0)>0)?0:1;
         if(p.y>mouth.low&&p.y<mouth.high){this.goal(attacker,p)}
         else if(attacker===p.side)this.award('Goal kick',1-p.side,touchX>field.right?field.right-5:field.left+5,clamp(p.y,25,39));

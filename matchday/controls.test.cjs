@@ -111,14 +111,19 @@ for (const side of [0, 1]) for (const direction of [[-1,0],[1,0],[0,-1],[0,1]]) 
   match.owner=p;match.ball={x:p.x,y:p.y,z:0,vx:0,vy:0,vz:0};
   const pad={axes:[0,0,...direction]};
   match.readSeat(side,pad,[],[],.016);
-  assert.equal(match.owner,null);
-  assert.ok(match.ball.vx*direction[0]+match.ball.vy*direction[1]>0);
-  match.owner=p;match.seats[side].skillCooldown=0;
+  assert.equal(match.owner,p,'a flick retains ownership');
+  assert.equal(match.seats[side].selected,p);
+  const firstTouch=match.dribbleTouch;
+  const touched=match.controlledTouch(p,{x:p.x+.38,y:p.y},.14);
+  assert.ok((touched.x-p.x)*direction[0]+(touched.y-p.y)*direction[1]>1);
+  assert.ok(Math.hypot(touched.x-p.x,touched.y-p.y)<1.5);
+  match.seats[side].skillCooldown=0;
   match.readSeat(side,pad,[],[],.016);
-  assert.equal(match.owner,p,'holding right stick must not repeat a skill');
+  assert.equal(match.dribbleTouch,firstTouch,'holding right stick must not repeat a skill');
   match.readSeat(side,{axes:[0,0,0,0]},[],[],.016);
   match.readSeat(side,pad,[],[],.016);
-  assert.equal(match.owner,null,'returning to centre rearms the next flick');
+  assert.notEqual(match.dribbleTouch,firstTouch,'returning to centre rearms the next flick');
+  assert.equal(match.owner,p);
 }
 {
   const match=fixture(),old=match.selected;
@@ -195,3 +200,31 @@ console.log('Skills, stale selection recovery, fouls in both directions, two yel
   }
 }
 console.log('Controller disconnect/reconnect and a simulated minute of movement, switching and sliding passed.');
+
+// The complete update path must retain possession throughout the touch, without a loose-ball phase.
+for(const side of [0,1])for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
+  const match=fixture(),p=match.seats[side].selected;
+  for(const other of match.players){other.x=other.side===side?10:100;other.y=60;}
+  p.x=50;p.y=32;match.owner=p;match.ball={x:50.38,y:32,z:0,vx:0,vy:0,vz:0};
+  match.skillMove(side,dx,dy);
+  for(let i=0;i<40;i++){
+    match.update(0,1000/60);
+    assert.equal(match.owner,p,'possession survives every flick/recovery frame');
+    assert.equal(match.seats[side].selected,p);
+    assert.ok(Math.hypot(match.ball.x-p.x,match.ball.y-p.y)<1.6);
+  }
+  assert.equal(match.dribbleTouch,null);
+  assert.equal(p.record.attempts,0);assert.equal(p.record.shots,0);
+  match.skillMove(side,dx,dy);match.shootOrPoke(side);match.shoot(side);
+  assert.equal(match.dribbleTouch,null);assert.equal(match.owner,null);assert.equal(match.shot,true,'shooting remains available during a flick');
+}
+{
+  const match=fixture(),carrier=match.selected,defender=match.players[12];
+  carrier.x=50;carrier.y=32;match.owner=carrier;match.ball={x:50.38,y:32,z:0,vx:0,vy:0,vz:0};match.lock=0;
+  match.skillMove(0,1,0);const pos=match.controlledTouch(carrier,{x:50.38,y:32},.14);Object.assign(match.ball,pos);
+  defender.x=match.ball.x+.8;defender.y=match.ball.y;defender.heading=Math.PI;
+  match.tackle(defender,'poke');match.finishTackle(defender);
+  assert.equal(match.owner,defender,'flicks do not grant tackle immunity');
+  match.controlledTouch(defender,defender,.016);assert.equal(match.dribbleTouch,null,'a turnover cancels the old controlled touch');
+}
+console.log('Flicks retain possession in all directions for both players, preserve shooting, and remain tackleable.');

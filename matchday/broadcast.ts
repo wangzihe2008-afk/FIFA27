@@ -146,14 +146,14 @@ function tint(hex:number,factor:number){
 }
 
 // Pose a small articulated figure in local 3D space, then project it onto a low-resolution sprite.
-export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean){
+export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean,pose=-1,poseTime=0){
   const canvas=surface(48,56),c=canvas.getContext('2d')!;
   c.lineCap='round';c.lineJoin='round';
   const sine=Math.sin(angle),cosine=Math.cos(angle);
   const swing=running?Math.sin(phase):0;
   const [skin,hair,cut]=appearances[player.profile.name];
   const shorts=player.side===0?0x263447:0xe2e5d9;
-  const rise=running?Math.abs(swing)*1.25:0;
+  const rise=pose===1?-10:running?Math.abs(swing)*1.25:0;
   function point(forward:number,across:number,z:number):Point{
     return {x:24+forward*cosine-across*sine,y:51+(forward*sine+across*cosine)*.42-z};
   }
@@ -163,16 +163,31 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
   }
   const sides=cosine>0?[-1,1]:[1,-1];
   function leg(s:number){
-    const stride=kicking?(s===1?1.65:-.45):s*swing;
+    const stride=pose===1?(s===1?-.8:-.5):kicking?(s===1?1.65:-.45):s*swing;
     const knee=point(stride*5+1,s*2.4,11+rise+Math.max(0,stride)*3);
-    const ankle=point(stride*7-(stride<0?3:0),s*2.6,3+Math.max(0,-stride)*4+(kicking&&s===1?7:0));
+    const ankle=point(stride*7-(stride<0?3:0),s*(pose===0?5:2.6),3+Math.max(0,-stride)*4+(kicking&&s===1?7:0));
     const hip=point(0,s*2.4,19+rise);
+    if(pose===1){const kneeDown=point(3,s*3,2);limb(hip,kneeDown,4.4,skin);limb(kneeDown,point(-6,s*3,2),3.4,kit);return}
     limb(hip,knee,4.2,skin);limb(hip,point(stride*3,s*2.5,15+rise),5.5,shorts);
     limb(knee,ankle,3.4,kit);limb(ankle,point(stride*7+2.6,s*2.7,ankle.y<43?8:2),3,0x25292c);
   }
   function arm(s:number){
     const shoulder=point(.8,s*4.5,32+rise),elbow=point(-2-s*swing*3,s*5.5,26+rise);
     const hand=point(1-s*swing*5,s*6,22+rise+Math.abs(swing)*2);
+    if(pose>=0){
+      let elbowPose:Point,handPose:Point;
+      if(pose===0){ // Jump, turn and land in a wide Siu stance.
+        const airborne=poseTime<.85;
+        elbowPose=point(0,s*8,airborne?38:26);handPose=point(0,s*12,airborne?45:19);
+      }else if(pose===1){elbowPose=point(-2,s*8,30+rise);handPose=point(-2,s*12,34+rise)}
+      else if(pose===2){elbowPose=point(0,s*6,40);handPose=point(0,s*6,49)}
+      else if(pose===3){elbowPose=point(0,s*10,32);handPose=point(0,s*17,32)}
+      else if(pose===4){elbowPose=point(0,s*7,35);handPose=point(1,s*5,40+(s===1?Math.sin(poseTime*9)*5:0))}
+      else{elbowPose=point(3,s*7,28);handPose=point(6,s*1.4,33)}
+      limb(shoulder,elbowPose,4,kit);limb(elbowPose,handPose,3,skin);
+      if(pose===2)limb(handPose,{x:handPose.x,y:handPose.y-3},1,skin);
+      return;
+    }
     if(player.cheering || player.dive>0){
       const reach=player.cheering?point(1,s*8,44+rise):point(3,s*6,43+rise);
       const lifted=point(1,s*7,37+rise);
@@ -251,8 +266,31 @@ export class Broadcast {
     }
     ctx.restore();
   }
-  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0,next:Footballer|null=null,guestNext:Footballer|null=null){
-    const focus=pitch(ball.x,ball.y);
+  celebrate(ctx:CanvasRenderingContext2D,hero:Footballer,mates:Footballer[],colours:number[],pose:number,time:number){
+    const w=ctx.canvas.width,h=584,zoom=2.7,focus=pitch(hero.x,hero.y);
+    const sx=Math.max(0,Math.min(width-w/zoom,focus.x-w/(2*zoom)));
+    const sy=Math.max(0,Math.min(height-h/zoom,focus.y-h*.68/zoom));
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(this.ground,sx,sy,w/zoom,h/zoom,0,0,w,h);
+    const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#08152266');shade.addColorStop(.55,'#08152200');shade.addColorStop(1,'#081522aa');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
+    const cx=w/2,cy=h*.69,scale=Math.min(4.3,w/180);
+    for(const [i,p] of mates.entries()){
+      const walk=Math.min(1,time/1.3),x=cx+(i%2?-1:1)*(95+i*27)*(1.6-walk*.6),y=cy-18-i*6;
+      const sprite=makeSprite({...p,cheering:time>1.2},colours[p.side],Math.PI/2,time*10,false,time<1.2);
+      ctx.drawImage(sprite,x-24*scale*.65,y-51*scale*.65,48*scale*.65,56*scale*.65);
+    }
+    const jump=pose===0&&time<.85?Math.sin(time/.85*Math.PI)*65:0;
+    const slide=pose===1?Math.min(1,time/1.25)*60-30:0;
+    const turn=pose===0&&time<.85?Math.PI/2+Math.PI*2*time/.85:Math.PI/2;
+    const sprite=makeSprite({...hero,cheering:false},colours[hero.side],turn,0,false,false,pose,time);
+    oval(ctx,cx+slide,cy,23*scale/2,7*scale/2,'#10251c77');
+    ctx.drawImage(sprite,cx+slide-24*scale,cy-51*scale-jump,48*scale,56*scale);
+    ctx.fillStyle='#d6ff83';ctx.font='bold 16px Arial';ctx.textAlign='center';ctx.fillText('GOAL',cx,70);
+    ctx.fillStyle='#ffffff';ctx.font='bold 24px Arial';ctx.fillText('#'+hero.number+'  '+hero.profile.name,cx,104,w-50);
+    ctx.restore();
+  }
+  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0,next:Footballer|null=null,guestNext:Footballer|null=null,tracking:Point=ball){
+    const focus=pitch(tracking.x,tracking.y);
     const view=ctx.canvas.width,half=view/2;
     const target=Math.max(half,Math.min(width-half,focus.x));
     this.centre+=(target-this.centre)*(1-Math.exp(-6*dt));
@@ -299,7 +337,7 @@ export class Broadcast {
         if(power>0){ctx.fillStyle='#1c2b27';ctx.fillRect(pos.x-15,y-11,30,4);ctx.fillStyle='#e8fd74';ctx.fillRect(pos.x-14,y-10,28*Math.min(1,power),2)}
       }
     }
-    const bx=focus.x,by=focus.y;
+    const ballPoint=pitch(ball.x,ball.y),bx=ballPoint.x,by=ballPoint.y;
     oval(ctx,bx+1.5,by,4+ball.z*.35,1.8,'#19342790');
     ctx.translate(0,-ball.z*14);oval(ctx,bx,by-3,3.8,3.8,'#eaeada');oval(ctx,bx+.9,by-2.4,1.4,1.2,'#444c48');oval(ctx,bx-1.6,by-4.4,.9,.9,'#627068');
     ctx.restore();ctx.restore();

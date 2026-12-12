@@ -2,10 +2,10 @@ import { benches, clubs, cruyff } from './squads';
 
 export type Profile = typeof cruyff;
 export type PlayerRecord = {
-  profile:Profile, keeper:boolean, status:'Playing'|'Bench'|'Off',
+  profile:Profile, keeper:boolean, status:'Playing'|'Bench'|'Off'|'Sent off',
   stamina:number, fitnessLimit:number,
   heat:number[], distance:number, seconds:number,
-  goals:number, attempts:number, passes:number, shots:number, onTarget:number, tackles:number, saves:number
+  yellowCards:number, fouls:number, goals:number, attempts:number, passes:number, shots:number, onTarget:number, tackles:number, saves:number
 };
 
 export class TeamSheet {
@@ -25,12 +25,13 @@ export class TeamSheet {
     if(icon)starters[club===0?7:9]=cruyff;
     this.roster=[...starters,...benches[club]].map((profile,i)=>({
       profile, keeper:i===0||i===11, status:i<11?'Playing':'Bench',
-      stamina:100,fitnessLimit:100,heat:Array(200).fill(0),distance:0,seconds:0,goals:0, attempts:0, passes:0, shots:0, onTarget:0, tackles:0, saves:0
+      stamina:100,fitnessLimit:100,heat:Array(200).fill(0),distance:0,seconds:0,yellowCards:0,fouls:0,goals:0, attempts:0, passes:0, shots:0, onTarget:0, tackles:0, saves:0
     }));
     this.lineup=this.roster.slice(0,11);
   }
   eligible(slot:number){
     const outgoing=this.lineup[slot];
+    if(outgoing.status==='Sent off')return [];
     return this.roster.filter(p=>p.status==='Bench' && p.keeper===outgoing.keeper);
   }
   replace(slot:number,incoming:PlayerRecord){

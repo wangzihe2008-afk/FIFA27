@@ -14,11 +14,11 @@ const context = {
   document: { getElementById() { return { ...element }; }, querySelectorAll() { return []; }, documentElement: element },
   window: element, navigator: { getGamepads() { return []; } },
   Phaser: { Scene: class {}, Math: { Clamp: (value, min, max) => Math.max(min, Math.min(max, value)) } },
-  StadiumAudio: class { play() {} ambience() {} }, Broadcast: class {},
+  StadiumAudio: class { play() {} ambience() {} }, Broadcast: class { sprites=new Map();ground={width:2840};celebrate() {} },
   MatchMenu: class { box = { open: false }; },
   lobby: { multiplayer: true, poll() {}, pads: [] }, readController: pad => pad, paintCard() {}, crests: []
 };
-for (const file of ['squads', 'football', 'matchday', 'shape', 'movement', 'formation', 'keeper-contact']) {
+for (const file of ['squads', 'football', 'matchday', 'shape', 'movement', 'formation', 'keeper-contact', 'discipline']) {
   Object.assign(context, require('./' + file + '.ts'));
 }
 let source = fs.readFileSync(__dirname + '/match.ts', 'utf8').replace(/^import .*;\n/gm, '');
@@ -28,6 +28,7 @@ vm.runInContext(compile(source), context);
 function fixture() {
   const match = new context.Match();
   match.active = true;
+  match.screen={context:{}};
   match.sheets = [new context.TeamSheet(0, false), new context.TeamSheet(1, false)];
   match.showMatch = () => {};
   match.players = match.sheets.flatMap((team, side) => team.lineup.map((record, slot) => ({
@@ -103,3 +104,94 @@ assert.equal(shot(32,2.5),null,'a low dive must leave space above it');
 assert.equal(shot(30.8,.5),null,'a right dive must not also save to the left');
 assert.notEqual(shot(33.35,.45),null,'a ball reaching the extended glove can be saved');
 console.log('Keeper torso, side clearance, high shots, opposite side and glove contact checks passed.');
+
+// Controlled directional touches are edge-triggered, independent for each seat.
+for (const side of [0, 1]) for (const direction of [[-1,0],[1,0],[0,-1],[0,1]]) {
+  const match=fixture(),p=match.seats[side].selected;
+  match.owner=p;match.ball={x:p.x,y:p.y,z:0,vx:0,vy:0,vz:0};
+  const pad={axes:[0,0,...direction]};
+  match.readSeat(side,pad,[],[],.016);
+  assert.equal(match.owner,null);
+  assert.ok(match.ball.vx*direction[0]+match.ball.vy*direction[1]>0);
+  match.owner=p;match.seats[side].skillCooldown=0;
+  match.readSeat(side,pad,[],[],.016);
+  assert.equal(match.owner,p,'holding right stick must not repeat a skill');
+  match.readSeat(side,{axes:[0,0,0,0]},[],[],.016);
+  match.readSeat(side,pad,[],[],.016);
+  assert.equal(match.owner,null,'returning to centre rearms the next flick');
+}
+{
+  const match=fixture(),old=match.selected;
+  const replacement={...old};match.players[9]=replacement;
+  replacement.slide=-.01;replacement.dive=NaN;replacement.runSpeed=NaN;replacement.attempt='poke';replacement.windup=0;
+  match.repairControl();assert.equal(match.selected,replacement);
+  match.keys.add('KeyD');match.readSeat(0,undefined,[],[],.016);
+  assert.ok(replacement.x>old.x,'replacement and stale action state must recover');
+}
+for(const dir of [1,-1]){
+  const goal=context.ownGoal(dir),victim={x:goal+dir*8,y:32},offender={x:victim.x-dir*.8,y:32};
+  const ball={x:victim.x+dir*1.5,y:32};
+  const decision=context.foulDecision(offender,victim,ball,dir>0?0:Math.PI,'slide',dir);
+  assert.equal(decision.penalty,true);assert.equal(decision.caution,true);
+  assert.equal(context.foulDecision(offender,victim,offender,0,'slide',dir),null,'ball first is legal');
+  victim.x=goal+dir*25;offender.x=victim.x-dir*.8;ball.x=victim.x+dir*1.5;
+  assert.equal(context.foulDecision(offender,victim,ball,dir>0?0:Math.PI,'slide',dir).penalty,false);
+}
+{
+  const match=fixture(),offender=match.players[12],victim=match.selected;
+  match.commitFoul(offender,victim,true,false);
+  assert.equal(offender.record.yellowCards,1);assert.equal(match.dead.label,'Free kick');
+  match.dead.delay=0;match.shootOrPoke(0);match.shoot(0);
+  assert.equal(match.dead,null);assert.equal(match.shot,true);assert.equal(match.owner,null);
+  match.commitFoul(offender,victim,true,true);
+  assert.equal(offender.record.status,'Sent off');assert.ok(!match.onPitch().includes(offender));
+  assert.equal(match.dead.label,'Penalty');
+  assert.equal(match.ball.x,context.penaltySpot(match.direction(0)).x);
+  const taker=match.owner;match.keys.add('KeyD');match.readSeat(0,undefined,[],[],.016);
+  assert.equal(taker.x,match.ball.x,'penalty taker stays on the spot while aiming');
+  match.dead.delay=0;match.shootOrPoke(0);match.shoot(0);
+  assert.equal(match.dead,null);assert.equal(match.shot,true);
+  assert.ok(match.ball.vx>0);
+}
+{
+  const match=fixture();let wide=0,close=0,finished=false;
+  match.showMatch=()=>wide++;match.broadcast.celebrate=()=>close++;
+  match.runExchanges=()=>{finished=true};
+  const scorer=match.selected;match.goal(0,scorer);const before={x:scorer.x,y:scorer.y};
+  match.animateGoal(1.9);assert.equal(close,0);assert.equal(wide,1);
+  assert.ok(scorer.x!==before.x||scorer.y!==before.y);
+  match.animateGoal(.11);assert.equal(close,1,'close-up starts at two seconds regardless of distance');
+  match.animateGoal(3.4);assert.equal(match.celebration,null);assert.equal(finished,true);
+  const first=match.lastCelebration;match.goal(0,scorer);assert.notEqual(match.lastCelebration,first);
+}
+const {readController:normalise}=require('./controllers.ts');
+{
+  const raw={id:'DualSense 054c',index:0,mapping:'',buttons:Array.from({length:18},()=>({pressed:false,value:0})),axes:[.2,.3,.8,-1,0,-.7]};
+  assert.deepEqual(normalise(raw).axes,[.2,.3,.8,-.7]);
+  const standard={...raw,mapping:'standard'};assert.equal(normalise(standard),standard);
+}
+console.log('Skills, stale selection recovery, fouls in both directions, two yellows, free kicks, penalties, celebration timing and Sony axes passed.');
+
+{
+  const match=fixture();context.lobby.pads=[0,null];
+  let connected=true,index=0;
+  context.navigator.getGamepads=()=>connected?Array.from({length:index+1},(_,i)=>i===index?{index,id:'DualSense test',axes:[1,0,0,0],buttons:[]}:null):[];
+  context.lobby.poll=devices=>{if(context.lobby.pads[0]!==null&&!devices[context.lobby.pads[0]])context.lobby.pads[0]=null};
+  match.update(0,16);assert.equal(match.padIds[0],'DualSense test');
+  connected=false;match.update(0,16);assert.equal(context.lobby.pads[0],null);
+  connected=true;index=2;const x=match.selected.x;match.update(0,16);
+  assert.equal(context.lobby.pads[0],2);assert.ok(match.selected.x>x,'reconnected controller resumes movement at its new index');
+  context.navigator.getGamepads=()=>[];context.lobby.poll=()=>{};context.lobby.pads=[];
+}
+{
+  const match=fixture();match.owner=null;match.ball={x:50,y:32,z:0,vx:0,vy:0,vz:0};
+  match.keys.add('KeyD');
+  for(let frame=0;frame<3600;frame++){
+    if(frame%90===0){match.keys.clear();match.keys.add(frame%180?'KeyA':'KeyD');match.switchPlayer(0)}
+    if(frame%145===0)match.tackle(match.selected,'slide');
+    match.update(0,1000/60);
+    for(const p of match.onPitch())assert.ok(Number.isFinite(p.x+p.y+p.runSpeed+p.slide+p.dive),'all player state stays finite through a simulated minute');
+    assert.ok(match.onPitch().includes(match.selected),'controlled player remains in the active squad');
+  }
+}
+console.log('Controller disconnect/reconnect and a simulated minute of movement, switching and sliding passed.');

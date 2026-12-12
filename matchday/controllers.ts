@@ -14,5 +14,5 @@ export function readController(pad:Gamepad|null):PadInput|null{
     if(hat===undefined){buttons.push(pad.buttons.length>=18?at(14+i):released);return}
     const down=values.includes(octant);buttons.push({pressed:down,touched:down,value:down?1:0});
   });
-  return {index:pad.index,id:pad.id,mapping:pad.mapping,axes:pad.axes,buttons};
+  return {index:pad.index,id:pad.id,mapping:pad.mapping,axes:[pad.axes[0]??0,pad.axes[1]??0,pad.axes[2]??0,pad.axes[5]??pad.axes[3]??0],buttons};
 }

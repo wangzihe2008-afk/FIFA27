@@ -3,10 +3,10 @@ import {mouth,field} from './football';
 // All dimensions in this renderer are visual units. Match physics stays in pitch coordinates.
 export type Footballer = {
   x:number, y:number, side:number, number:number, profile:{name:string},
-  dive:number, diveDir:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
+  dive:number, diveDir:number, diveHeight?:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
 };
 type Point = {x:number, y:number};
-const width=2840, height=840;
+const width=2840, height=928;
 function surface(w:number,h:number){
   const canvas=document.createElement('canvas');
   canvas.width=w; canvas.height=h;
@@ -14,7 +14,7 @@ function surface(w:number,h:number){
 }
 function pitch(x:number,y:number):Point{
   const depth=y-field.top;
-  return {x:width/2+(x-50)*(14.5+depth*.115), y:108+depth*4.6+depth*depth*.035};
+  return {x:width/2+(x-50)*(14.5+depth*.115), y:196+depth*4.6+depth*depth*.035};
 }
 
 function path(ctx:CanvasRenderingContext2D,points:Point[],fill?:string,stroke?:string){
@@ -60,39 +60,71 @@ function makeGround(home=0xc52a38,away=0x2456bc){
     }
   }
   const centre=pitch(50,32);oval(c,centre.x,centre.y,2.5,1.5,'#eef2d9');
-  c.fillStyle='#27333e';c.fillRect(0,0,width,82);
-  const shirts=[tint(home,.85),tint(home,1.1),tint(home,.7),tint(home,1),tint(away,.9),'#c9c9bf','#444652'];
-  for(let row=0;row<8;row++){
-    c.fillStyle='#161f2a';c.fillRect(0,row*10+8,width,3);
-    for(let x=-8;x<width;x+=7){
-      if((x+26)%287<19||random()<.06)continue;
-      const px=x+random()*3,py=row*10+random()*2;
-      const sector=Math.floor(x/285);
-      c.fillStyle=random()<.87?tint(sector>=8?away:home,.75+random()*.42):shirts[5+Math.floor(random()*2)];c.fillRect(px,py+2,5,5);
-      c.fillStyle=random()<.55?'#c89a7f':'#896c5b';c.fillRect(px+1,py,3,3);
+  // Individual spectators sit on stepped terraces with concrete aisles and railings.
+  // Render once per home/away kit combination, so a fuller stadium costs no per-frame work.
+  const neutral=['#333b44','#c0c1bd','#6f7779','#222a35','#867c6d'];
+  function fan(x:number,y:number,kit:number,scale:number){
+    const skin=['#e4bda0','#c19776','#956e50','#674c3b'][Math.floor(random()*4)];
+    const shirt=random()<.72?tint(kit,.64+random()*.47):neutral[Math.floor(random()*neutral.length)];
+    c.save();c.translate(x,y);c.scale(scale,scale);
+    c.fillStyle='#0c131b99';c.fillRect(-3,0,7,10);
+    c.fillStyle='#303943';c.fillRect(-3,7,2.5,5);c.fillRect(1,7,2.5,5);
+    c.fillStyle=shirt;c.beginPath();c.moveTo(-3.6,1);c.quadraticCurveTo(0,-1,3.6,1);c.lineTo(3,8);c.lineTo(-3,8);c.fill();
+    c.strokeStyle=shirt;c.lineWidth=2;c.lineCap='round';
+    const raised=random()<.13;
+    path(c,[{x:-3,y:2},{x:-5,y:raised?-4:5}],undefined,shirt);
+    path(c,[{x:3,y:2},{x:5,y:raised?-4:5}],undefined,shirt);
+    oval(c,0,-1.6,2.1,2.6,skin);
+    c.fillStyle=random()<.16?'#a58a57':'#292521';c.fillRect(-2,-4,4,1.5);
+    if(random()<.13){c.fillStyle='#ddd7c0';c.fillRect(-3.5,1,7,1)}
+    c.restore();
+  }
+  c.fillStyle='#1a222b';c.fillRect(0,0,width,166);
+  for(let row=15;row>=0;row--){
+    const y=150-row*8.2-Math.floor(row/5)*5;
+    c.fillStyle=row%5===0?'#7a8285':'#3b454c';c.fillRect(0,y+6,width,row%5===0?4:2);
+    for(let x=12+(row%2)*4;x<width;x+=9){
+      const aisle=(x+30)%310;
+      if(aisle<24){c.fillStyle='#8e9393';c.fillRect(x,y+4,8,2);continue}
+      c.fillStyle=tint(home,.32);c.fillRect(x-3,y+1,6,6);
+      if(random()<.035)continue;
+      fan(x,y-3,home,.7+row*.008);
     }
+    if(row%5===0){c.fillStyle='#b1b9bb';c.fillRect(0,y-6,width,1)}
   }
-  const shade=c.createLinearGradient(0,0,0,83);shade.addColorStop(0,'#111924aa');shade.addColorStop(1,'#14262120');
-  c.fillStyle=shade;c.fillRect(0,0,width,83);
+  for(let x=0;x<width;x+=310){
+    c.fillStyle='#192028';c.fillRect(x+12,123,30,33);
+    c.fillStyle='#9ba8a9';c.fillRect(x+10,122,34,2);
+    c.fillStyle='#70c5a7';c.fillRect(x+20,125,14,3);
+  }
   for(let x=0;x<width;x+=142){
-    const bright=(x/142)%2===0;c.fillStyle=bright?tint(home,.77):'#18232d';c.fillRect(x,82,141,15);
-    c.fillStyle='#fafaf3';c.font='italic bold 12px Arial';c.fillText('FIFA27',x+48,94);
+    c.fillStyle=(x/142)%2===0?tint(home,.77):'#18232d';c.fillRect(x,168,141,16);
+    c.fillStyle='#fafaf3';c.font='italic bold 12px Arial';c.fillText('FIFA27',x+48,181);
   }
-  c.fillStyle='#25302c';c.fillRect(0,98,width,3);
-  // Keep a run-off lane behind the net. The right-hand terrace belongs to the visitors.
+  c.fillStyle='#939d9a';c.fillRect(0,162,width,2);c.fillRect(0,186,width,3);
+  // End terraces rise away from the pitch. Their rows follow the goal-line perspective.
+  // The right end is the away supporters' section, with a clear run-off behind each goal.
   for(const end of [-1,1]){
     const kit=end<0?home:away,edge=end<0?field.left:field.right;
-    for(let y=101;y<height;y+=9){
-      const boundary=pitch(edge,field.top+(-4.6+Math.sqrt(4.6*4.6+.14*(y-108)))/.07).x+end*59;
-      const start=end<0?0:boundary,span=end<0?boundary:width-boundary;
-      c.fillStyle=tint(kit,.31);c.fillRect(start,y,span,9);
-      for(let x=start+3;x<start+span-4;x+=8){
-        if(y%99<9||Math.floor(x/14)%16===0||random()<.035)continue;
-        const px=x+random()*2;
-        c.fillStyle=random()<.82?tint(kit,.65+random()*.55):'#a6a6a1';c.fillRect(px,y+3,5,5);
-        c.fillStyle=random()<.56?'#c29a7a':'#845c48';c.fillRect(px+1,y+1,3,3);
+    const point=(row:number,y:number)=>{
+      const pos=pitch(edge+end*(5+row*.72),y);pos.y-=row*5;return pos;
+    };
+    for(let row=17;row>=0;row--){
+      const front=point(row,field.top),back=point(row,field.bottom);
+      const outerFront=point(row+1,field.top),outerBack=point(row+1,field.bottom);
+      path(c,[front,outerFront,outerBack,back],row%6===0?'#647079':'#26323d');
+      path(c,[front,back],undefined,row%6===0?'#a8b2b5':'#63717a');
+      for(let y=field.top+.6+(row%2)*.6;y<field.bottom;y+=1.2){
+        if(Math.abs(y-10)<1.8||Math.abs(y-32)<1.8||Math.abs(y-54)<1.8)continue;
+        const pos=point(row,y),scale=.56+(y-field.top)*.006;
+        c.fillStyle=tint(kit,.36);c.fillRect(pos.x-3*scale,pos.y,6*scale,8*scale);
+        if(random()>.04)fan(pos.x,pos.y-5*scale,kit,scale);
       }
-      c.fillStyle=tint(kit,.64);c.fillRect(boundary-3,y,6,9);
+    }
+    const railA=point(0,field.top),railB=point(0,field.bottom);
+    path(c,[railA,railB],undefined,'#b9c6c7');
+    for(let y=field.top;y<=field.bottom;y+=4){
+      const p=point(0,y);path(c,[p,{x:p.x,y:p.y-10}],undefined,'#a5b5b7');
     }
   }
   for(const x of [field.left,field.right]){
@@ -219,7 +251,7 @@ export class Broadcast {
     }
     ctx.restore();
   }
-  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0){
+  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0,next:Footballer|null=null,guestNext:Footballer|null=null){
     const focus=pitch(ball.x,ball.y);
     const view=ctx.canvas.width,half=view/2;
     const target=Math.max(half,Math.min(width-half,focus.x));
@@ -248,13 +280,18 @@ export class Broadcast {
       ctx.save();
       if(p.dive>0){
         const stretch=Math.min(1,(.63-p.dive)*6,p.dive*5);
-        ctx.translate(pos.x,pos.y-12*stretch);ctx.rotate(p.diveDir*stretch*1.24);ctx.translate(-pos.x,-pos.y);
+        ctx.translate(pos.x,pos.y-(12+Math.max(0,(p.diveHeight??.75)-.75)*14)*stretch);ctx.rotate(p.diveDir*stretch*1.24);ctx.translate(-pos.x,-pos.y);
       }else if(p.cheering||p.jump>0){
         ctx.translate(0,p.jump>0?-10*Math.sin(p.jump/.38*Math.PI):-4*Math.abs(Math.sin(performance.now()*.009+p.number)));
       }
       if(p.slide>0){ctx.translate(pos.x,pos.y);ctx.rotate(Math.cos(p.heading)*.94);ctx.translate(-pos.x,-pos.y)}
       ctx.drawImage(sprite,Math.round(pos.x-24*scale),Math.round(pos.y-51*scale),48*scale,56*scale);
       ctx.restore();
+      if((p===next||p===guestNext)&&p!==selected&&p!==guest){
+        const y=pos.y-48*scale;
+        ctx.strokeStyle=p===guestNext?'#54dbff':'#edf7ee';ctx.lineWidth=1.8;
+        ctx.strokeRect(pos.x-4.5,y-8,9,9);
+      }
       if(p===selected||p===guest){
         const power=p===guest?guestCharge:charge;
         const y=pos.y-46*scale;

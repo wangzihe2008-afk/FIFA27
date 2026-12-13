@@ -58,6 +58,42 @@ class Match extends Phaser.Scene {
   timePlayed=0; half=1; goals=[0,0]; active=false; lock=0; aiTime=0;
   colors=[0,0]; names=['','']; prevButtons:boolean[]=[]; ready=false; lastKicker:Player|null=null;
   bookingTime=0;
+  handTime=0;
+  runOn:{receiver:Player,x:number,y:number}|null=null;
+  inBox(p:Player,target:{x:number,y:number}=p){
+    const dir=this.direction(p.side),depth=(target.x-ownGoal(dir))*dir;
+    return depth>=0&&depth<=16&&Math.abs(target.y-32)<=19;
+  }
+  catchBall(p:Player){
+    this.owner=p;this.controlledSide=this.lastTouch=p.side;
+    this.secureRecovery(p);this.handTime=8;
+    p.dive=0;p.jump=0;p.moving=false;p.heading=this.direction(p.side)>0?0:Math.PI;
+    this.mark(p);this.ball={x:p.x,y:p.y,vx:0,vy:0,vz:0,z:1.25};
+    this.cross=null;this.shot=false;this.aiTime=.95;
+    this.notice='Keeper claims';this.noticeTime=1;
+  }
+  through(side=0){
+    const seat=this.seats[side],p=this.owner;
+    if(!this.active||this.dead||this.celebration||this.exchange||this.kickoffDelay>0||this.menu.box.open||!p||p.side!==side||seat.selected!==p)return;
+    const dir=this.direction(side),aim=seat.facing;
+    const peers=this.onPitch().filter(t=>t.side===side&&t!==p&&!t.keeper);
+    const rivals=this.onPitch().filter(t=>t.side!==side);
+    const options=peers.map(receiver=>{
+      const d=distance(p,receiver),stride=clamp(receiver.runSpeed/14,0,1);
+      const lead=clamp(3+d*.19+stride*2,3,11);
+      const x=clamp(receiver.x+lead*(dir*.78+Math.cos(receiver.heading)*stride*.32),field.left+1,field.right-1);
+      const y=clamp(receiver.y+lead*(aim.y*.32+Math.sin(receiver.heading)*stride*.58),field.top+1,field.bottom-1);
+      const dx=x-p.x,dy=y-p.y,range=Math.hypot(dx,dy)||1;
+      const space=Math.min(8,...rivals.map(r=>Math.hypot(x-r.x,y-r.y)));
+      const score=28*(dx*aim.x+dy*aim.y)/range+space*.6-Math.abs(range-21)*.52+stride*2-(dx*dir<1?24:0);
+      return {x,y,receiver,score,range};
+    }).sort((a,b)=>b.score-a.score);
+    const best=options[0];if(!best)return;
+    const pass=delivery(this.ball,best,p.profile.passing,.46,(p.runSpeed-8)/8);
+    this.kick(pass.x,pass.y,Math.min(41,Math.max(pass.speed,best.range*.54+9)));
+    this.runOn=best;this.passFrom=p;p.record.attempts++;sound.play('pass');
+    seat.selected=best.receiver;seat.next=null;
+  }
   lastTouch=0; shot=false; flight=0; notice=''; noticeTime=0;
   awayPrevious:boolean[]=[]; lastAttack:number|null=null; controlledSide=0;
   dead:{label:string, side:number, delay:number}|null=null;
@@ -197,6 +233,7 @@ class Match extends Phaser.Scene {
       this.keys.add(e.code);
       if(e.repeat)return;
       if(e.code==='KeyJ')this.startPass();
+      if(e.code==='KeyI')this.through();
       if(e.code==='KeyK')this.shootOrPoke();
       if(e.code==='KeyL')this.crossOrSlide();
       if(e.code==='KeyQ')this.switchPlayer();
@@ -244,6 +281,7 @@ class Match extends Phaser.Scene {
   }
   direction(side:number){return (side===0?1:-1)*(this.half===1?1:-1)}
   restart(side:number){
+    this.handTime=0;this.runOn=null;
     this.dribbleTouch=null;this.bookingTime=0;
     this.lastSide=-1;this.spell=0;
     sound.ambience(.035);
@@ -270,7 +308,7 @@ class Match extends Phaser.Scene {
     if(!this.active||this.exchange||this.celebration||this.kickoffDelay>0||this.dead?.label==='Penalty')return null;
     const target=this.cross?predictLanding(this.ball):this.ball;
     const candidates=this.onPitch().filter(p=>p.side===side&&p!==seat.selected&&
-      (!p.keeper||(this.dead&&this.owner===p)));
+      (!p.keeper||this.owner===p));
     if(!candidates.length)return null;
     // Returning to a teammate on the ball is always useful, including a restart taker.
     if(this.owner?.side===side&&candidates.includes(this.owner))return this.owner;
@@ -293,6 +331,7 @@ class Match extends Phaser.Scene {
     return this.onPitch().filter(p=>p.side===side).reduce((a,b)=>distance(a,target)<distance(b,target)?a:b);
   }
   kick(dx:number,dy:number,speed:number,lift=0,fromZ=0){
+    this.handTime=0;this.runOn=null;
     if(!this.owner)return;
     this.dribbleTouch=null;
     const norm=Math.hypot(dx,dy)||1;
@@ -360,6 +399,7 @@ class Match extends Phaser.Scene {
     this.cross={side:p.side,wingY:p.y,receiver};
   }
   receivePass(p:Player){
+    this.runOn=null;
     if(!this.passFrom)return;
     if(this.passFrom.side!==p.side)p.record.tackles++;
     else if(this.passFrom.record!==p.record)this.passFrom.record.passes++;
@@ -379,7 +419,7 @@ class Match extends Phaser.Scene {
   }
   skillMove(side:number,dx:number,dy:number){
     const seat=this.seats[side],p=seat.selected;
-    if(!this.active||this.menu.box.open||this.dead||this.celebration||this.exchange||this.kickoffDelay>0||this.owner!==p||seat.skillCooldown>0||p.slide>0||p.attempt)return;
+    if(!this.active||this.menu.box.open||this.dead||this.celebration||this.exchange||this.kickoffDelay>0||this.handTime>0||this.owner!==p||seat.skillCooldown>0||p.slide>0||p.attempt)return;
     const n=Math.hypot(dx,dy);if(n<.1)return;
     dx/=n;dy/=n;seat.facing={x:dx,y:dy};
     // A skill is a controlled touch, not a pass: ownership and selection stay on this player.
@@ -480,7 +520,7 @@ class Match extends Phaser.Scene {
     for(const q of this.onPitch()){q.attempt=null;q.windup=0}
   }
   tackle(p:Player,kind:'slide'|'poke'){
-    if((this.owner&&this.lock>0)||!this.active||this.celebration||this.dead||p.cooldown>0||this.owner?.side===p.side)return;
+    if(this.handTime>0||(this.owner&&this.lock>0)||!this.active||this.celebration||this.dead||p.cooldown>0||this.owner?.side===p.side)return;
     if(kind==='slide')sound.play('slide');
     p.attempt=kind;p.windup=kind==='poke'?.10:.34;
     p.cooldown=kind==='poke'?.55:1.05;
@@ -491,7 +531,7 @@ class Match extends Phaser.Scene {
     const kind=p.attempt;
     p.attempt=null;
     const carrier=this.owner;
-    if(!kind||!carrier||carrier.side===p.side||this.lock>0)return;
+    if(this.handTime>0||!kind||!carrier||carrier.side===p.side||this.lock>0)return;
     const dx=Math.cos(p.heading),dy=Math.sin(p.heading);
     if(kind==='slide'){
       const end={x:p.x+dx*.76,y:p.y+dy*.76};
@@ -514,6 +554,7 @@ class Match extends Phaser.Scene {
     this.mark(p);
   }
   award(label:string,side:number,x:number,y:number){
+    this.handTime=0;this.runOn=null;
     this.dribbleTouch=null;
     this.clearActions();this.cross=null;
     this.passFrom=null;this.shotFrom=null;
@@ -581,7 +622,7 @@ class Match extends Phaser.Scene {
     if(c.remaining<=0){this.celebration=null;if(this.lastAttack!==null){el('goalBanner').hidden=true;this.interval()}else this.runExchanges(()=>this.restart(1-c.side))}
   }
   showMatch(dt:number){
-    const message=this.kickoffDelay>0?'Kick off · '+this.names[this.lastTouch]+' · '+Math.ceil(this.kickoffDelay):
+    const message=this.handTime>0?'Keeper holding · '+Math.ceil(this.handTime)+' s':this.kickoffDelay>0?'Kick off · '+this.names[this.lastTouch]+' · '+Math.ceil(this.kickoffDelay):
       this.dead?this.dead.label+' · '+this.names[this.dead.side]+(['Free kick','Penalty'].includes(this.dead.label)?(this.dead.delay>0?' · Get ready':' · Aim: left stick / WASD · Hold ○ / B / K to shoot'):' · Pass or cross to restart'):this.noticeTime>0&&!this.celebration?this.notice:'';
     const event=el('matchEvent');event.textContent=message;event.hidden=!message;
     const seconds=Math.floor(this.timePlayed*30);
@@ -601,7 +642,7 @@ class Match extends Phaser.Scene {
       el<HTMLMeterElement>('guestEnergy').value=away.record.stamina;
     }
     for(let side=0;side<2;side++)this.seats[side].next=this.human(side)?this.nextSwitch(side):null;
-    this.broadcast.render(this.screen.context,this.onPitch(),this.ball,this.owner,this.selected,this.colors,Math.max(this.seats[0].charge,this.seats[0].crossHold,this.seats[0].passHold),dt,this.cross&&this.ball.vz<0&&this.ball.z>.15?predictLanding(this.ball):null,guest?.selected,guest?Math.max(guest.charge,guest.crossHold,guest.passHold):0,this.seats[0].next,this.seats[1].next,this.celebration?.player||this.ball,this.dead?.label==='Corner');
+    this.broadcast.render(this.screen.context,this.onPitch(),this.ball,this.owner,this.selected,this.colors,Math.max(this.seats[0].charge,this.seats[0].crossHold,this.seats[0].passHold),dt,this.cross&&this.ball.vz<0&&this.ball.z>.15?predictLanding(this.ball):null,guest?.selected,guest?Math.max(guest.charge,guest.crossHold,guest.passHold):0,this.seats[0].next,this.seats[1].next,this.celebration?.player||this.ball,this.dead?.label==='Corner',this.handTime>0);
   }
   move(p:Player,x:number,y:number,speed:number,dt:number){
     const motion=running(p.profile.pace,p.record.stamina,p.profile.dribbling,this.owner===p);
@@ -701,10 +742,19 @@ class Match extends Phaser.Scene {
     const p=seat.selected;
     if((dx||dy)&&this.dead?.label!=='Penalty'&&!p.attempt&&p.slide<=0&&p.dive<=0){
       const n=Math.hypot(dx,dy);seat.facing={x:dx/n,y:dy/n};
-      if(this.dead&&p===this.owner)p.heading=Math.atan2(dy,dx);
+      if((this.dead||this.handTime>0)&&p===this.owner)p.heading=Math.atan2(dy,dx);
       else this.move(p,dx*10,dy*10,(key('ShiftLeft','ShiftRight')||buttons[7])?16:11,dt);
     }
+    if(this.runOn&&(this.flight>=2.3||this.owner))this.runOn=null;
+    if(this.runOn?.receiver===p){
+      if(dx||dy)this.runOn=null;
+      else if(!this.owner&&this.flight<2.3){
+        const target=distance(p,this.runOn)>1?this.runOn:this.ball;
+        this.move(p,target.x-p.x,target.y-p.y,16,dt);
+      }
+    }
     if(this.dead?.label==='Penalty'&&this.owner?.side===side&&(dx||dy)){seat.facing={x:this.direction(side),y:clamp(dy,-1,1)}}
+    if(pressed(3))this.through(side);
     if(pressed(0))this.startPass(side);
     if(!buttons[0]&&previous[0])this.releasePass(side);
     if(pressed(1))this.shootOrPoke(side);
@@ -819,6 +869,14 @@ class Match extends Phaser.Scene {
       else this.moveRestart(dt);
       this.showMatch(dt);return;
     }
+    if(this.handTime>0&&this.owner){
+      this.handTime-=dt;
+      if(this.handTime<=0){
+        const p=this.owner,dir=this.direction(p.side);
+        this.award('Corner',1-p.side,ownGoal(dir)+dir*.3,p.y<32?field.top+.3:field.bottom-.3);
+        this.showMatch(dt);return;
+      }
+    }
     this.aiTime-=dt;
     const hunters=[0,1].map(side=>this.onPitch().filter(p=>p.side===side&&!p.keeper&&!this.isSelected(p))
       .sort((a,b)=>distance(a,this.ball)-distance(b,this.ball)).slice(0,2));
@@ -837,6 +895,7 @@ class Match extends Phaser.Scene {
       const dir=this.direction(p.side);
       if(p===this.owner){
         if(p.keeper&&this.aiTime<=0){const mate=this.onPitch().find(q=>q.side===p.side&&q!==p&&!q.keeper)!;this.deliver(p,mate);continue}
+        if(p.keeper)continue;
         // Break diagonally into space instead of turning back through the challenger.
         const pressure=this.lock>0&&!p.keeper?this.onPitch().find(q=>q.side!==p.side&&distance(q,p)<4):null;
         if(pressure){
@@ -883,8 +942,13 @@ class Match extends Phaser.Scene {
           if(reach<1.15&&p.cooldown<=0&&this.lock<=0){
             p.diveDir=this.ball.y<p.y?-1:1;p.diveTarget=p.y;p.diveHeight=.55;p.dive=.35;p.cooldown=.65;
             p.record.tackles++;this.owner=p;this.lastTouch=p.side;this.mark(p);
-            this.ball.z=0;this.ball.vz=0;this.secureRecovery(p);
+            if(this.inBox(p)&&this.inBox(p,this.ball))this.catchBall(p);
+            else {p.dive=0;this.ball.z=0;this.ball.vz=0;this.secureRecovery(p)}
           }
+          continue;
+        }
+        if(!this.owner&&this.lastTouch===p.side){
+          if(this.passFrom&&distance(p,this.ball)<10)this.move(p,this.ball.x-p.x,this.ball.y-p.y,8,dt);
           continue;
         }
         const travel=(p.x-this.ball.x)/this.ball.vx;
@@ -909,7 +973,7 @@ class Match extends Phaser.Scene {
         // Tracking begins as soon as the flight is readable. The keeper can recover across
         // the mouth, but a fast close-range shot still beats their finite travel speed.
         this.move(p,goal+dir*(approaching?2.6:3.5)-p.x,targetY-p.y,readFlight?9.5:8,dt);
-      }else if(!this.cross && hunters[p.side].includes(p) && this.owner?.side!==p.side){
+      }else if(!this.handTime && !this.cross && hunters[p.side].includes(p) && this.owner?.side!==p.side){
         const carrier=this.owner;
         const primary=hunters[p.side][0]===p;
         const lead=carrier?Math.min(.32,distance(p,carrier)/50):.1;
@@ -938,7 +1002,9 @@ class Match extends Phaser.Scene {
         this.move(p,clamp(target.x,field.left+4,field.right-4)-p.x,target.y-p.y,burst?13:8,dt);
       }
     }
-    if(this.owner){
+    if(this.handTime>0&&this.owner){
+      this.ball.x=this.owner.x;this.ball.y=this.owner.y;this.ball.z=1.25;
+    }else if(this.owner){
       this.controlledSide=this.owner.side;
       const p=this.owner,cycle=(p.stride%5)/5;
       const lead=p.moving?.35+(1-cycle)*(p.runSpeed>12?1.95:.85)*(1.24-.36*quality(p.profile.dribbling)):.38;
@@ -975,7 +1041,7 @@ class Match extends Phaser.Scene {
       for(const candidate of this.onPitch()){
         if(candidate.side===shootingSide)continue;
         if(candidate===this.lastKicker&&this.lock>0)continue;
-        if(candidate.keeper){
+        if(candidate.keeper&&candidate.side!==this.lastTouch&&this.inBox(candidate)&&this.inBox(candidate,b)){
           const t=keeperContact({x:oldX,y:oldY,z:oldZ},b,candidate);
           if(t!==null&&t<when&&(!hit||t<hit.t)){contact=candidate;when=t}
           continue;
@@ -983,7 +1049,7 @@ class Match extends Phaser.Scene {
         const t=span?clamp(((candidate.x-oldX)*sx+(candidate.y-oldY)*sy)/span,0,1):0;
         if(t>=when || (hit && t>=hit.t))continue;
         const z=oldZ+(b.z-oldZ)*t;
-        const jumping=this.cross && candidate.jump>.07 && candidate.jump<.35 && b.vz<0;
+        const jumping=!candidate.keeper && this.cross && candidate.jump>.07 && candidate.jump<.35 && b.vz<0;
         const limit=jumping?2.75:.75;
         if(z>=limit)continue;
         const samePass=this.passFrom?.side===candidate.side;
@@ -995,18 +1061,18 @@ class Match extends Phaser.Scene {
       if(contact){
         const p=contact,speed=Math.hypot(b.vx,b.vy);
         const turnover=p.side!==this.lastTouch;
+        const gloves=p.keeper&&turnover&&this.inBox(p)&&this.inBox(p,b);
         this.receivePass(p);
         if(this.shotFrom){
           if(p.keeper && p.side!==this.shotFrom.side){p.record.saves++;this.shotFrom.record.onTarget++}
           this.shotFrom=null;
         }
-        if(this.cross && b.z>.75 && p.jump>.07 && p.jump<.35 && b.vz<0){
+        if((!p.keeper||gloves)&&this.cross && b.z>.75 && p.jump>.07 && p.jump<.35 && b.vz<0){
           const attacking=p.side===this.cross.side;
           const underPressure=this.onPitch().some(q=>q.side!==p.side && distance(q,p)<3);
           const z=b.z;this.owner=p;this.cross=null;
           if(p.keeper && !underPressure){
-            b.z=0;b.vz=0;this.lastTouch=p.side;this.lock=.6;this.aiTime=.9;
-            this.notice='Claimed';this.mark(p);
+            this.catchBall(p);
           }else if(p.keeper||!attacking){
             this.kick(this.direction(p.side),p.y<32?-.6:.6,p.keeper?33:29,6,z);
             this.notice=p.keeper?'Punched clear':'Headed clear';
@@ -1015,15 +1081,17 @@ class Match extends Phaser.Scene {
             this.takeShot(p,aim,.28,z);this.notice='Header';
           }
           this.noticeTime=.9;
-        }else if(p.keeper&&speed>22){
+        }else if(gloves&&speed>22){
           b.x=oldX+sx*when;b.y=oldY+sy*when;b.z=oldZ+(b.z-oldZ)*when;
           this.lastTouch=p.side;this.lastKicker=p;this.lock=.45;this.shot=false;
           b.vy=(b.y>=p.y?1:-1)*speed*.80;b.vx=this.direction(p.side)*speed*.4;b.vz=2.6;
           p.diveDir=b.vy<0?-1:1;p.diveTarget=p.y+p.diveDir*2;p.diveHeight=clamp(b.z,.35,2.4);p.dive=Math.max(p.dive,.47);p.cooldown=.95;
           this.notice='Parried';this.noticeTime=1;
         }else{
+          if(gloves){this.catchBall(p);this.showMatch(dt);return}
           this.controlledSide=p.side;this.cross=null;this.owner=p;b.x=p.x;b.y=p.y;b.z=0;b.vz=0;this.lastTouch=p.side;this.lock=.42;this.aiTime=.85;this.shot=false;
           if(turnover)this.secureRecovery(p);
+          else if(p.keeper){this.lock=0;p.dive=0;p.jump=0;this.notice='Back pass · Feet';this.noticeTime=.9}
           this.mark(p);
         }
       }else if(hit){

@@ -385,10 +385,11 @@ for(const side of [0,1]){
   }
   {
     const {match,dir,p,mate}=flight();
-    const keeper=match.players[(1-side)*11];keeper.x=50+dir*.65;keeper.y=32;
+    const keeper=match.players[(1-side)*11];p.x=context.ownGoal(-dir)-dir*6;match.ball.x=p.x;
+    keeper.x=p.x+dir*.65;keeper.y=32;
     match.takeShot(p,{x:dir,y:0},.5);match.ball.z=1;match.update(0,1000/60);
     assert.equal(keeper.record.saves,1);assert.equal(match.shotFrom,null);
-    mate.x=match.ball.x;mate.y=match.ball.y;match.ball.z=0;
+    p.x=50;mate.x=match.ball.x;mate.y=match.ball.y;match.ball.z=0;
     match.update(0,1000/60);assert.equal(match.owner,mate,'parried shots remain playable');
   }
 }
@@ -502,3 +503,49 @@ for(const fps of [30,60,120,240])for(const dir of [1,-1])for(const first of ['fe
   if(first==='feet')assert.equal(m.dead.label,'Free kick');
 }
 console.log('Live slide contact, miss, standing tackle and walk checks passed at 30–240 Hz.');
+
+context.lobby.multiplayer=true;
+for(const side of [0,1])for(const half of [1,2]){
+  function receive(back,speed=17,z=0,depth=5){
+    const m=fixture();m.half=half;
+    const k=m.players[side*11],d=m.direction(side),source=m.seats[back?side:1-side].selected;
+    Object.assign(k,{x:context.ownGoal(d)+depth*d,y:32});m.mark(k);
+    m.owner=null;m.lastTouch=source.side;m.lastKicker=source;m.lock=.22;
+    if(back)m.passFrom=source;else m.shotFrom=source;
+    m.ball={x:k.x+.36*d,y:32,z,vx:-d*speed,vy:0,vz:0};
+    m.update(0,16);
+    return {m,k,d,opponent:m.seats[1-side].selected};
+  }
+  {
+    const {m,k,d,opponent:q}=receive(true,34);
+    assert.equal(m.owner===k,true);assert.equal(m.handTime,0);assert.equal(m.ball.z,0);
+    Object.assign(q,{x:k.x+d,y:32,heading:d>0?Math.PI:0});
+    m.tackle(q,'poke');m.finishTackle(q);assert.equal(m.owner===q,true);
+    assert.equal(receive(true,12,1.5).m.owner,null);
+    assert.equal(receive(false,12,1.5,22).m.owner,null);
+  }
+  {
+    const {m,k,opponent:q}=receive(false);
+    assert.equal(m.owner===k,true);assert.equal(k.record.saves,1);
+    for(let i=0;i<90;i++)m.update(0,1000/60);
+    assert.ok(m.ball.z>1);assert.equal(m.lock,0);
+    for(const action of ['slide','poke']){m.tackle(q,action);assert.equal(q.attempt,null)}
+    m.pass(side);assert.equal(m.handTime,0);assert.equal(m.owner,null);
+    const timed=receive(false).m;timed.handTime=.001;timed.update(0,16);
+    assert.equal(timed.dead.label,'Corner');assert.equal(timed.dead.side,1-side);
+  }
+  {
+    const m=fixture();m.half=half;
+    const d=m.direction(side),p=m.seats[side].selected,r=m.players[side*11+8];
+    for(const q of m.players){q.x=50-d*25;q.y=60}
+    p.x=50;p.y=32;m.owner=p;m.ball.x=50;m.ball.y=32;
+    Object.assign(r,{x:50+15*d,y:32,heading:Math.PI/2,runSpeed:12});
+    m.seats[side].facing={x:d,y:0};
+    m.readSeat(side,null,[false,false,false,true],[],1/60);
+    assert.equal(m.owner,null);assert.equal(m.runOn.receiver===r,true);
+    assert.ok((m.runOn.x-r.x)*d>3&&m.runOn.y>r.y);
+    assert.equal(p.record.attempts,1);assert.ok(m.ball.vx*d>0);
+    m.readSeat(side,{axes:[0,-1,0,0]},[],[],1/60);assert.equal(m.runOn,null);
+  }
+}
+console.log('Keeper possession, challenge eligibility, eight-second corners and through balls passed for both sides and halves.');

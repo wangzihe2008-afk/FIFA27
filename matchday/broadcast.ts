@@ -80,76 +80,105 @@ function makeGround(home=0xc52a38,away=0x2456bc){
     if(random()<.13){c.fillStyle='#ddd7c0';c.fillRect(-3.5,1,7,1)}
     c.restore();
   }
-  c.fillStyle='#1a222b';c.fillRect(0,0,width,166);
-  for(let row=15;row>=0;row--){
-    const y=150-row*8.2-Math.floor(row/5)*5;
-    c.fillStyle=row%5===0?'#7a8285':'#3b454c';c.fillRect(0,y+6,width,row%5===0?4:2);
-    for(let x=12+(row%2)*4;x<width;x+=9){
-      const aisle=(x-14+310)%310;
-      if(aisle<24){c.fillStyle='#8e9393';c.fillRect(x,y+4,8,2);continue}
-      c.fillStyle=tint(home,.32);c.fillRect(x-3,y+1,6,6);
-      if(random()<.035)continue;
-      fan(x,y-3,home,.81-row*.008);
-    }
-    if(row%5===0){c.fillStyle='#b1b9bb';c.fillRect(0,y-6,width,1)}
+  // Every tier follows one continuous rounded perimeter. Project the four
+  // quarter turns with the same depth and pitch width as the straight runs.
+  const sides=4;
+  function ring(segment:number,t:number,r:number){
+    const right=segment===1||segment===2;
+    const sign=right?1:-1;
+    const depth=segment===0?0:segment===2?80:80*(right?t:1-t);
+    const breadth=14.5+depth*.115;
+    const edge=pitch(50,field.top+depth);
+    const nx=[0,1,0,-1][segment],ny=[-1,0,1,0][segment];
+    const along=segment===0?2*t-1:segment===2?1-2*t:sign;
+    const surround=62+r*13;
+    const rise=r*1.7;
+    const flare=segment===0?1.55:segment===2?.72:0;
+    return {x:edge.x+(64*breadth+ny*flare*(30+r*8.7))*along+surround*nx,
+      y:edge.y+(30+r*8.7)*ny-rise};
   }
-  for(let x=0;x<width;x+=310){
-    c.fillStyle='#192028';c.fillRect(x+12,123,30,33);
-    c.fillStyle='#9ba8a9';c.fillRect(x+10,122,34,2);
-    c.fillStyle='#70c5a7';c.fillRect(x+20,125,14,3);
+  function place(segment:number,t:number,r:number){
+    if(t<=1)return ring(segment,t,r);
+    const base=ring(segment,1,r),a=(segment-1)*Math.PI/2,b=a+(t-1)*Math.PI/2;
+    const shear=[1.55,.72,-.72,-1.55][segment];
+    return {x:base.x+(62+r*13)*(Math.cos(b)-Math.cos(a))+shear*(30+r*8.7)*(Math.sin(b)-Math.sin(a)),
+      y:base.y+(30+r*8.7)*(Math.sin(b)-Math.sin(a))};
   }
-  for(let x=0;x<width;x+=142){
-    c.fillStyle=(x/142)%2===0?tint(home,.77):'#18232d';c.fillRect(x,168,141,16);
-    c.fillStyle='#fafaf3';c.font='italic bold 12px Arial';c.fillText('FIFA27',x+48,181);
+  function outline(r:number){
+    const pts:Point[]=[];
+    for(let s=0;s<sides;s++)for(let i=0;i<80;i++)pts.push(place(s,i/40,r));
+    pts.push(pts[0]);return pts;
   }
-  c.fillStyle='#939d9a';c.fillRect(0,162,width,2);c.fillRect(0,186,width,3);
-  // A low apron separates the nearest seats from the touchline.
-  const near=pitch(50,field.bottom).y;
-  c.fillStyle='#1d2932';c.fillRect(0,near+42,width,height-near);
-  for(let x=0;x<width;x+=160){
-    c.fillStyle=tint(home,.62);c.fillRect(x,near+25,158,17);
-    c.fillStyle='#fafaf3';c.fillText('FIFA27',x+56,near+38);
+  const border=outline(0);
+  c.beginPath();c.rect(0,0,width,height);c.moveTo(border[0].x,border[0].y);
+  for(const pt of border)c.lineTo(pt.x,pt.y);
+  c.fillStyle='#101823';c.fill('evenodd');
+  function ribbon(a:number,b:number,face:string,edge:string){
+    const inner=outline(a),outer=outline(b);
+    path(c,[...inner,...outer.reverse()],face);
+    c.lineWidth=1.3;path(c,inner,undefined,edge);
   }
-  for(let r=0;r<24;r++){
-    const y=near+49+r*10;
-    c.fillStyle='#82888b';c.fillRect(0,y+6,width,2);
-    for(let x=5+r%2*5;x<width;x+=11){
-      if(x%286<24){c.fillRect(x,y,10,3);continue}
-      fan(x,y,x>width*.80?away:home,.96);
-    }
-  }
-  // End terraces rise away from the pitch. Their rows follow the goal-line perspective.
-  // The right end is the away supporters' section, with a clear run-off behind each goal.
-  for(const end of [-1,1]){
-    const kit=end<0?home:away,edge=end<0?field.left:field.right;
-    // Draw rows along the same curved projection as the pitch, with level aisles.
-    const point=(row:number,y:number)=>{
-      const pos=pitch(edge+end*4,y);
-      pos.x+=end*row*11;
-      return pos;
-    };
-    c.save();
-    for(let row=0;row<110;row++){
-      const seats=Array.from({length:42},(_,i)=>point(row,field.top+i*2));
-      if(seats.every(p=>p.x<0||p.x>width))break;
-      const next=seats.map(p=>({x:p.x+end*11.5,y:p.y})).reverse();
-      path(c,[...seats,...next],row%16===15?'#606c75':'#25313c');
-      if(row%16===15)continue;
-      for(let y=field.top+1+(row%2)*.65;y<field.bottom+2;y+=1.35){
-        const pos=point(row+.55,y),scale=.55+(y-field.top)*.0058;
-        if(pos.x<0||pos.x>width)continue;
-        if([10,32,54].some(v=>Math.abs(y-v)<1.7)){
-          c.fillStyle='#99a0a5';c.fillRect(pos.x-5,pos.y,11,2);continue;
+  ribbon(-.95,0,'#27343d','#c1d2d4');
+  // Draw the stepped concrete, then spectators by depth. Aisles widen
+  // around corners and line up across decks.
+  const people:{x:number,y:number,kit:number,size:number}[]=[];
+  for(let level=0;level<3;level++){
+    const start=[0,10,22][level],rows=[8,10,12][level];
+    for(let i=0;i<rows;i++){
+      const r=start+i;
+      ribbon(r,r+1,i%2?'#263543':'#303f4a','#4a5862');
+      for(let s=0;s<sides;s++)for(const curve of [false,true]){
+        const blocks=curve?2:[9,4,13,4][s];
+        const count=curve?Math.round((70+r*16)/10):[225,76,299,76][s];
+        const places=Math.max(4,Math.round(count/blocks));
+        for(let j=0;j<places*blocks;j++){
+          const t=Number(curve)+(j+.35+.3*(i%2))/(places*blocks);
+          const pt=place(s,t,r+.5);
+          if(pt.x<0||pt.x>width||pt.y<0||pt.y>height)continue;
+          if(j%places<2){
+            c.fillStyle='#87929b';c.fillRect(pt.x-4,pt.y,8,2);continue;
+          }
+          const kit=(curve?s===0||s===1:s===1)?away:home;
+          const size=.67+pt.y/3000-level*.045;
+          c.fillStyle=tint(kit,.48);c.fillRect(pt.x-3,pt.y-3,6,6);
+          if(random()>.045)people.push({...pt,size,kit});
         }
-        c.fillStyle=tint(kit,.4);c.fillRect(pos.x-3*scale,pos.y,6*scale,8*scale);
-        if(random()>.04)fan(pos.x,pos.y-5*scale,kit,scale);
       }
     }
-    c.restore();
-    const railA=point(0,field.top),railB=point(0,field.bottom);
-    path(c,[railA,railB],undefined,'#b9c6c7');
-    for(let y=field.top;y<=field.bottom;y+=4){
-      const p=point(0,y);path(c,[p,{x:p.x,y:p.y-10}],undefined,'#a5b5b7');
+  }
+  people.sort((a,b)=>a.y-b.y);
+  for(const p of people)fan(p.x,p.y-3*p.size,p.kit,p.size);
+  for(const r of [8,20,34]){
+    ribbon(r,r+2,'#101a25','#aab9ca');
+    ribbon(r+.35,r+.56,'#6fdac4','#4db4ab');
+    for(let s=0;s<sides;s++){
+      const blocks=[9,4,13,4][s];
+      for(let j=0;j<blocks;j++){
+        const pos=place(s,(j+.04)/blocks,r+1);
+        c.fillStyle='#060e17';c.fillRect(pos.x-12,pos.y-9,24,17);
+        c.fillStyle='#b0c4c8';c.fillRect(pos.x-13,pos.y-10,26,2);
+        c.fillStyle='#76f2c7';c.fillRect(pos.x-4,pos.y-7,8,2);
+      }
+    }
+  }
+  ribbon(36,41,'#243342','#536977');
+  ribbon(40,41,'#192331','#8099a2');
+  for(const s of [1,3]){
+    for(let j=0;j<35;j++){
+      const p=place(s,(j+.5)/35,37);
+      oval(c,p.x,p.y,12,9,'#c4ecff27');
+      for(const offset of [-4,0,4]){
+        c.fillStyle='#eafaff';c.fillRect(p.x+offset-1,p.y-1,3,3);
+      }
+    }
+  }
+  for(const s of [0,2]){
+    const panels=s===0?14:22;
+    for(let j=0;j<panels;j++){
+      const p=place(s,(j+.5)/panels,0);
+      const half=Math.abs(place(s,1,0).x-place(s,0,0).x)/(2*panels);
+      c.fillStyle=j%2?'#152235':tint(home,.84);c.fillRect(p.x-half,p.y-7,half*2-1,14);
+      c.fillStyle='#f2f5ef';c.font='italic bold 11px Arial';c.fillText('FIFA27',p.x-22,p.y+4);
     }
   }
   for(const x of [field.left,field.right]){
@@ -171,7 +200,7 @@ function tint(hex:number,factor:number){
 }
 
 // Pose a small articulated figure in local 3D space, then project it onto a low-resolution sprite.
-export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean,pose=-1,poseTime=0,lean=0,kickPhase=kicking?1:0,sliding=0){
+export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean,pose=-1,poseTime=0,lean=0,kickPhase=kicking?1:0,sliding=0,cradle=false){
   const canvas=surface(48,56),c=canvas.getContext('2d')!;
   c.lineCap='round';c.lineJoin='round';
   const sine=Math.sin(angle),cosine=Math.cos(angle);
@@ -266,6 +295,10 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
     if(sliding){
       elbow=mix(elbow,point(-5,s*8,25),sliding);
       hand=mix(hand,point(-10,s*9,19),sliding);
+    }
+    if(cradle){
+      elbow=point(1,s*7,22);
+      hand=point(5,s*3,24);
     }
     const wrist=mix(elbow,hand,.82);
     limb(shoulder,elbow,3.2,skin);limb(shoulder,mix(shoulder,elbow,.63),4,strip.sleeves);
@@ -425,7 +458,7 @@ export class Broadcast {
     if(tail){ctx.fillStyle='rgba(8,16,19,'+tail+')';ctx.fillRect(0,0,w,h)}
     ctx.restore();
   }
-  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0,next:Footballer|null=null,guestNext:Footballer|null=null,tracking:Point=ball,corner=false){
+  render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0,next:Footballer|null=null,guestNext:Footballer|null=null,tracking:Point=ball,corner=false,holding=false){
     const focus=pitch(tracking.x,tracking.y);
     const view=ctx.canvas.width,half=view/2;
     const zoom=corner?.91:1.16;
@@ -456,11 +489,11 @@ export class Broadcast {
       const strike=p.strike>0?Math.ceil(p.strike*20):0;
       const kit=p.keeper?(p.side===0?0xe5a72f:0x46c9b9):colors[p.side];
       const armsUp=p.cheering||(p.keeper&&p.jump>0);
-      const key=[p.profile.name,p.side,p.number,kit,dir,frame,slideFrame,+p.moving,strike,lean,+armsUp,+(p.dive>0)].join('/');
+      const key=[p.profile.name,p.side,p.number,kit,dir,frame,slideFrame,+(holding&&p===owner),+p.moving,strike,lean,+armsUp,+(p.dive>0)].join('/');
       let sprite=this.sprites.get(key);
       if(!sprite){
         const follow=[0,.15,.48,.84,1,.66,.34][strike]??0;
-        sprite=makeSprite(armsUp?{...p,cheering:true}:p,kit,dir*Math.PI/8,frame*Math.PI/8,strike>0&&!slideFrame,p.moving&&!slideFrame,-1,0,slideFrame?0:lean,slideFrame?0:follow,slideFrame/6);
+        sprite=makeSprite(armsUp?{...p,cheering:true}:p,kit,dir*Math.PI/8,frame*Math.PI/8,strike>0&&!slideFrame,p.moving&&!slideFrame,-1,0,slideFrame?0:lean,slideFrame?0:follow,slideFrame/6,holding&&p===owner);
         if(this.sprites.size>=2048)this.sprites.delete(this.sprites.keys().next().value!);
         this.sprites.set(key,sprite);
       }
@@ -490,6 +523,15 @@ export class Broadcast {
         path(ctx,[{x:pos.x-4,y:y-5},{x:pos.x+4,y:y-5},{x:pos.x,y}],p===guest?'#54dbff':'#d0ff62');
         if(power>0){ctx.fillStyle='#1c2b27';ctx.fillRect(pos.x-15,y-11,30,4);ctx.fillStyle='#e8fd74';ctx.fillRect(pos.x-14,y-10,28*Math.min(1,power),2)}
       }
+    }
+    if(holding&&owner){
+      const pos=pitch(owner.x,owner.y),scale=.62+owner.y*.0035;
+      const x=pos.x+Math.cos(owner.heading)*4*scale,y=pos.y-24*scale;
+      for(const sign of [-1,1]){
+        oval(ctx,x+sign*3.5,y,2,2.4,'#f1f4e9');
+      }
+      oval(ctx,x,y,3.9,3.9,'#faf9ef');oval(ctx,x+1,y-1,1.6,1.5,'#253242');
+      ctx.restore();ctx.restore();return;
     }
     const ballPoint=pitch(ball.x,ball.y),bx=ballPoint.x,by=ballPoint.y;
     oval(ctx,bx+1.5,by,4+ball.z*.35,1.8,'#19342790');

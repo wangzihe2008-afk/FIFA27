@@ -453,3 +453,52 @@ for(const kind of ['slide','poke'])for(const fps of [60,120,240]){
   m.takeShot(winner,{x:1,y:0},.6);assert.equal(m.owner,null);
 }
 console.log('Half-second counter-tackle protection, immediate steering and expiry passed.');
+
+{
+  const {clubs,benches}=context;
+  const {uniform}=require('./kit-data.ts');
+  const {crests,leagueCrests}=require('./crests.ts');
+  const {paletteFor,appearances}=require('./appearance.ts');
+  assert.equal(crests.length,clubs.length);assert.equal(leagueCrests.length,10);
+  assert.deepEqual(clubs[2].kits,[0xd51f35,0x10244d]);
+  for(const img of [...crests,...leagueCrests])assert.ok(/^data:image\/(png|webp);base64,/.test(img)&&img.length>600);
+  let custom=0;
+  clubs.forEach((club,i)=>{
+    assert.notEqual(club.kits[0],club.kits[1]);
+    for(const p of [...club.squad,...benches[i]]){
+      if(appearances[p.name])custom++;
+      const [skin,hair,cut]=paletteFor(p.name);
+      assert.ok(skin&&hair&&cut);
+      for(const colour of club.kits){
+        const k=uniform(p,colour);
+        for(const field of ['shirt','sleeves','shorts','socks','ink','accent'])assert.ok(Number.isFinite(k[field]),club.name+' '+field);
+      }
+    }
+  });
+  console.log('198 crests, ten league marks, 396 kits and '+custom+' custom roster looks passed');
+}
+
+{
+  const {pitch,frameCamera}=require('./broadcast.ts');
+  for(const view of [730,1038,1384])for(const x of [-13.7,113.7])for(const y of [-7.7,71.7]){
+    const kick=pitch(x,y),cam=frameCamera(kick,view,.91,true);
+    for(const p of [kick,pitch(x<0?-4:104,32)]){
+      const sx=view/2+(p.x-cam.x)*.91,sy=292+(p.y-cam.y)*.91;
+      assert.ok(sx>45&&sx<view-45&&sy>70&&sy<485,JSON.stringify({x,y,sx,sy}));
+    }
+  }
+  console.log('All corners and penalty spots inside camera margins on three aspect ratios.');
+}
+for(const fps of [30,60,120,240])for(const dir of [1,-1])for(const first of ['feet','ball','miss','poke','walk']){
+  context.lobby.multiplayer=true;
+  const m=fixture(),p=m.selected,q=m.owner;
+  Object.assign(p,{x:50,y:first==='miss'?33.4:32,heading:dir===1?0:Math.PI});
+  Object.assign(q,{x:50+dir*3,y:32,heading:(first==='ball')===(dir===1)?Math.PI:0});
+  Object.assign(m.ball,{x:q.x+Math.cos(q.heading)*.38,y:32,z:0});
+  if(first!=='walk')m.tackle(p,first==='poke'?'poke':'slide');
+  for(let i=0;i<fps*.43&&!m.dead&&m.owner===q;i++)m.update(0,1000/fps);
+  assert.equal(p.record.fouls,Number(first==='feet'),first+' at '+fps);
+  if(first==='ball')assert.equal(m.owner===p,true,'clean recovery');
+  if(first==='feet')assert.equal(m.dead.label,'Free kick');
+}
+console.log('Live slide contact, miss, standing tackle and walk checks passed at 30–240 Hz.');

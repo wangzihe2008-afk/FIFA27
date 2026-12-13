@@ -14,9 +14,11 @@ The TypeScript/Phaser game lives in matchday. With Node installed, run the VS Co
 
 ## Squads and gameplay
 
-Kick Off uses 18-player match squads without legends. The four original clubs keep their existing lineups. The other 194 squads are selected for the game's 4-2-3-1 from the [September 12, 2026 FC 27 ratings snapshot](https://github.com/LakshmiKanth11/EA_FC_ANALYSIS). Some reserves for Eldense, Sabadell, Celta Fortuna, Ascoli, Benevento, Juve Stabia and Südtirol have estimated attributes. New shirt numbers, home and away colours, player appearances, club strengths and initials-based badges are approximations. Gold portraits are drawn locally using the match sprites.
+Kick Off uses 18-player match squads without legends. The four original clubs keep their existing lineups. The other 194 squads are selected for the game's 4-2-3-1 from the [September 12, 2026 FC 27 ratings snapshot](https://github.com/LakshmiKanth11/EA_FC_ANALYSIS). Some reserves for Eldense, Sabadell, Celta Fortuna, Ascoli, Benevento, Juve Stabia and Südtirol have estimated attributes. New shirt numbers, kits, player appearances and club strengths are approximations. AC Milan, Inter and the two Manchester clubs use the existing project card sheets. Other players use pixel portraits unless a local card is supplied. Under Settings, choose Load player cards and select a folder of your own PNG, JPEG or WebP cards named after each player. For repeated names, use subfolders named after the club. Images stay local for this session.
 
-Ball winners get half a second of protection. Playing the ball ends protection immediately. Only sliding challenges can result in a foul. Eight celebrations rotate without replacement.
+Club and competition marks are bundled for offline use. The four original clubs keep their existing badges. Added marks come from [football-logos](https://github.com/JoseArroyave/football-logos) and [Global Football Database](https://github.com/leminh249/Global-Football-Database) for Südtirol. Celta Fortuna and Real Sociedad B use their parent club marks.
+
+Ball winners get half a second of protection. Playing the ball ends protection immediately. A slide that hits the ball first is clean. A slide into the carrier’s feet first awards a free kick or penalty. Standing tackles and ordinary movement never trigger fouls. Eight celebrations rotate without replacement.
 
 Run `node controls.test.cjs --full` inside matchday after installing dependencies to include simulated matches.
 

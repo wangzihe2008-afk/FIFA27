@@ -1,3 +1,5 @@
+import {connectCardFolder} from './board';
+import {shirtPreview} from './kit-data';
 import { clubs,leagueNames,leagueIds,adjacent,divisions } from './squads';
 import { crests, leagueCrests } from './crests';
 import { makeSprite } from './broadcast';
@@ -19,7 +21,7 @@ export class Lobby {
   pane=get('lobbyBody');
 
   constructor(private start:()=>void,private fullscreen:()=>void,private stadium:()=>HTMLCanvasElement){
-    this.show('home');
+    connectCardFolder();this.show('home');
     window.addEventListener('keydown',e=>{
       if(this.screen==='match'||e.repeat)return;
       const actions:Record<string,string>={Escape:'back',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
@@ -83,7 +85,8 @@ export class Lobby {
         panel.append(figure);const carousel=this.selector(side,'kit',()=>this.cycleKit(side));
         const rack=document.createElement('span');rack.className='kitRack';
         for(const k of [1-kit,kit,1-kit]){
-          const shirt=document.createElement('i');shirt.style.backgroundColor=hex(clubs[club].kits[k]);rack.append(shirt);
+          const shirt=document.createElement('i');shirt.style.backgroundColor=hex(clubs[club].kits[k]);shirt.style.backgroundImage=shirtPreview(profile,clubs[club].kits[k]);
+          shirt.style.backgroundSize='100% 100%';rack.append(shirt);
         }
         carousel.insertBefore(rack,carousel.lastChild);panel.append(carousel);
         panel.insertAdjacentHTML('beforeend','<h3>'+clubs[club].name+'</h3><p>'+(kit?'Away kit':'Home kit')+'</p>');
@@ -121,7 +124,10 @@ export class Lobby {
     if(this.screen==='sides'){this.editing=0;this.show('teams');return}
     if(this.screen==='teams'){
       if(!this.editing){this.editing=1;if(this.sides[0]===this.sides[1])this.sides[1]=adjacent(this.sides[0],1)}
-      else if(this.sides[0]!==this.sides[1]){this.editing=0;this.show('kits');return}
+      else if(this.sides[0]!==this.sides[1]){this.editing=0;
+        const [a,b]=this.sides.map(id=>clubs[id].kits);
+        this.strips=[0,b[0]===a[0]?1:0];
+        this.show('kits');return}
       else {get('lobbyHint').textContent='Choose two different clubs.';return}
       this.show('teams');return;
     }

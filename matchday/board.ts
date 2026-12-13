@@ -27,11 +27,63 @@ function goldCard(p:PlayerRecord['profile']){
   c.fillStyle='#36240f';c.font='bold 14px Arial';c.fillText(codes[club]+'  ·  #'+p.number,72,151);
   return 'url("'+canvas.toDataURL()+'")';
 }
-export function paintCard(el:HTMLElement,profile:PlayerRecord['profile']){
-  if(displayed.get(el)===profile)return;
-  if(!portraits.has(profile))portraits.set(profile,goldCard(profile));
-  el.style.backgroundImage=portraits.get(profile)!;el.style.backgroundSize='100% 100%';
-  displayed.set(el,profile);
+type Profile=PlayerRecord['profile'];
+const matchKey=(name:string)=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const imported=new Map<Profile,string>();
+const byName=new Map<string,Profile|null>();
+const byClub=new Map<string,Profile>();
+cards.forEach((p,i)=>{
+  const name=matchKey(p.name),club=matchKey(clubs[Math.floor(i/18)].name);
+  byName.set(name,byName.has(name)?null:p);
+  byClub.set(club+'/'+name,p);
+});
+export function connectCardFolder(){
+  const input=document.querySelector<HTMLInputElement>('#cardFiles')!;
+  const report=document.getElementById('cardReport')!;
+  input.onchange=async()=>{
+    const files=Array.from(input.files??[]);input.disabled=true;
+    let count=0;
+    try{
+      for(const file of files){
+        if(!/\.(png|webp|jpe?g)$/i.test(file.name))continue;
+        const name=matchKey(file.name.replace(/\.[^.]+$/,''));
+        const parent=matchKey(file.webkitRelativePath.split('/').slice(-2,-1)[0]??'');
+        const p=byClub.get(parent+'/'+name)??byName.get(name);
+        if(!p)continue;
+        const url=URL.createObjectURL(file),image=new Image();
+        image.src=url;
+        try{await image.decode()}catch{URL.revokeObjectURL(url);continue}
+        const old=imported.get(p);if(old)URL.revokeObjectURL(old);
+        imported.set(p,url);count++;report.textContent=count+' loaded';
+      }
+    }finally{
+      input.value='';input.disabled=false;
+      report.textContent=imported.size+' custom cards active for this session. '+(files.length-count)+' files skipped.';
+    }
+  };
+}
+// Legacy sheet one reserves slot zero. The two Manchester squads use a separate 6×6 sheet.
+const legacyMilan=[...clubs.slice(0,2).flatMap(c=>c.squad),...benches.slice(0,2).flat()];
+const legacyManchester=cards.slice(36,72);
+export function paintCard(el:HTMLElement,profile:Profile){
+  const url=imported.get(profile);
+  if(displayed.get(el)===profile&&el.dataset.custom===(url??''))return;
+  const milan=legacyMilan.indexOf(profile)+1,manchester=legacyManchester.indexOf(profile);
+  el.style.backgroundRepeat='no-repeat';
+  el.style.backgroundPosition='center';el.style.backgroundSize='contain';
+  el.classList.remove('milanSheet','manchesterSheet');
+  el.style.backgroundImage='';
+  if(url)el.style.backgroundImage='url("'+url+'")';
+  else if(milan||manchester>=0){
+    const i=milan||manchester,cols=milan?8:6,rows=milan?5:6;
+    el.classList.add(milan?'milanSheet':'manchesterSheet');
+    el.style.backgroundSize=cols*100+'% '+rows*100+'%';
+    el.style.backgroundPosition=(i%cols)/(cols-1)*100+'% '+Math.floor(i/cols)/(rows-1)*100+'%';
+  }else{
+    if(!portraits.has(profile))portraits.set(profile,goldCard(profile));
+    el.style.backgroundImage=portraits.get(profile)!;
+  }
+  el.dataset.custom=url??'';displayed.set(el,profile);
 }
 const benchRoles=[['GK','CB','LB','CB','DM','CM','ST'],['GK','CB','CB','CM','CM','ST','ST'],['GK','CB','RB','CB','DM','RW','ST'],['GK','CB','LB','RB','CM','CAM','LW']];
 function node(tag:string,cls:string,text=''){

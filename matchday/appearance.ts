@@ -1,5 +1,5 @@
 // Pixel-art colours under neutral pitch lighting, matched to the squad portraits.
-type Cut='crop'|'fade'|'curls'|'part'|'swept'|'braids'|'locks'|'buzz';
+type Cut='crop'|'fade'|'curls'|'part'|'swept'|'braids'|'locks'|'buzz'|'bun'|'high'|'bald';
 type Palette=readonly [skin:number,hair:number,cut:Cut];
 export const appearances:Record<string,Palette>={
   'Mike Maignan':[0x9c624b,0x211b1c,'fade'],
@@ -81,7 +81,28 @@ export const appearances:Record<string,Palette>={
 export function paletteFor(name:string):Palette{
   if(appearances[name])return appearances[name];
   const seed=Array.from(name).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,17);
-  const cuts:Cut[]=['crop','fade','curls','part','swept','braids','locks','buzz'];
+  const cuts:Cut[]=['crop','fade','curls','part','swept','braids','locks','buzz','bun','high','bald'];
   return [[0xd8a582,0xb47a5c,0x88553e,0xedc4a2,0xc39171][seed%5],
-    [0x251c19,0x47342a,0x161518,0x30221a,0x946844][(seed>>>6)%5],cuts[(seed>>>12)%8]];
+    [0x251c19,0x47342a,0x161518,0x30221a,0x946844][(seed>>>6)%5],cuts[(seed>>>12)%cuts.length]];
 }
+
+// Individual art direction for the new squads. Grouped by shared palette and silhouette.
+function setLook(skin:number,hair:number,cut:Cut,names:string){
+  for(const name of names.split('|'))appearances[name]=[skin,hair,cut];
+}
+setLook(0x925a40,0x21191a,'buzz','Kylian Mbappé|Antonio Rüdiger|Dayot Upamecano|Ibrahima Konaté|Serhou Guirassy|Bryan Mbeumo|Evan Ndicka|Donyell Malen|Marc Guéhi|Ousmane Dembélé');
+setLook(0x7f4b36,0x221e20,'fade','Bukayo Saka|Vini Jr.|Nuno Mendes|Nico Williams|Moisés Caicedo|Kobbie Mainoo|William Saliba|Ademola Lookman|Aurélien Tchouaméni|Alexander Isak|Boubacar Kamara|Amad|Yan Diomande');
+setLook(0xa86b4a,0x211819,'fade','Rodrygo|Gabriel|Éder Militão|Hugo Ekitiké|Ollie Watkins|Reece James|Piero Hincapié|Willian Pacho|Jude Bellingham|Jonathan Tah|Marcus Rashford|Jamal Musiala|Bremer|Jurriën Timber|Trent Alexander-Arnold');
+setLook(0xb5764e,0x231d1b,'curls','Lamine Yamal|Jules Koundé|Rico Lewis|João Pedro|Désiré Doué|Sergio Camello|Marquinhos|Savinho|Matheus Cunha|Luis Díaz|Morgan Rogers|Serge Gnabry|Rayan Cherki|Marcelo');
+setLook(0x87513b,0x201b1c,'braids','Jérémy Doku|Eberechi Eze|Michael Olise|Leny Yoro|Eduardo Camavinga|Bradley Barcola|Ryan Gravenberch');
+setLook(0xbc825a,0x28211e,'bun','Virgil van Dijk|Raphinha|Darwin Núñez');
+setLook(0xe9bd98,0xdcc082,'bun','Erling Haaland');
+setLook(0xe4b996,0xbf9657,'part','Frenkie de Jong|Martin Ødegaard|Matthijs de Ligt|Nico Schlotterbeck|Scott McTominay|Dani Olmo|Viktor Gyökeres|Joshua Kimmich|Alexander Sørloth|Konrad Laimer|Cole Palmer|Senne Lammens');
+setLook(0xe5b594,0xc37a3e,'swept','Kevin De Bruyne|Alexis Mac Allister');
+setLook(0xe1b593,0x835541,'swept','Harry Kane|Florian Wirtz|Declan Rice|Jack Grealish|Gavi|Fermín|Benjamin Šeško|Pau Cubarsí|Marcos Llorente|Stanislav Lobotka|Morten Hjulmand');
+setLook(0xdfaf8d,0x463128,'buzz','Phil Foden|Jordan Pickford|Granit Xhaka|Luke Shaw');
+setLook(0xd5a17d,0x38261d,'part','Federico Valverde|Kenan Yıldız|Vitinha|Paulo Dybala|Dominik Szoboszlai|Pablo Barrios|Pedro Porro|Arda Güler|Bruno Fernandes|Sandro Tonali|Manuel Locatelli|Khvicha Kvaratskhelia|Mikel Merino|Bruno Guimarães|Dávid Hancko|Christian Pulisic');
+setLook(0xd09a76,0x30221d,'curls','João Neves|Pedri|Rodri|David Raya|Alisson|Bernardo Silva|Emiliano Martínez|Fabián Ruiz|Julián Alvarez|João Cancelo|Ferran Torres|Álex Baena');
+setLook(0xd6a781,0x39291e,'locks','Cucurella');
+setLook(0xb57852,0x241c1b,'crop','Achraf Hakimi|Ismael Saibari|Noussair Mazraoui');
+setLook(0xd1a17e,0x211f1e,'crop','Kim Min Jae|Thibaut Courtois|Jan Oblak|Unai Simón|Gianluca Mancini|Mile Svilar|Gregor Kobel|Aleksandar Pavlović|Eric García|Marco Carnesecchi|Joan García');

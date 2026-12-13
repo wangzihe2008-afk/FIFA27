@@ -117,3 +117,6 @@ export function adjacent(club:number,direction:number,league=false){
   if(league)return divisions[(id+direction+divisions.length)%divisions.length][0];
   return group[(group.indexOf(club)+direction+group.length)%group.length];
 }
+
+import {assignKits} from './kit-data';
+clubs.forEach((c,i)=>{c.kits=assignKits(c.name,[...c.squad,...benches[i]])});

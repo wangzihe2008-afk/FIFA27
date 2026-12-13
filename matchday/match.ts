@@ -47,13 +47,13 @@ const distance=(a:{x:number,y:number},b:{x:number,y:number})=>Math.hypot(a.x-b.x
 class Match extends Phaser.Scene {
   players:Player[]=[]; ball={x:50,y:32,vx:0,vy:0,z:0,vz:0}; owner:Player|null=null;
   seats=[0,1].map(side=>({selected:null as unknown as Player,next:null as Player|null,facing:{x:side?-1:1,y:0},
-    charge:0,passHold:0,passer:null as PlayerRecord|null,crossHold:0,crossHolder:null as PlayerRecord|null,skillReady:true,skillCooldown:0}));
+    charge:0,throughHeld:false,passHold:0,passer:null as PlayerRecord|null,crossHold:0,crossHolder:null as PlayerRecord|null,skillReady:true,skillCooldown:0}));
   get selected(){return this.seats[0].selected}
   set selected(p:Player){this.seats[0].selected=p}
   human(side:number){return side===0||lobby.multiplayer}
   mark(p:Player){if(this.human(p.side)){const seat=this.seats[p.side];seat.selected=p;seat.facing={x:Math.cos(p.heading),y:Math.sin(p.heading)}}}
   isSelected(p:Player){return this.human(p.side)&&this.seats[p.side].selected===p}
-  clearActions(){for(const seat of this.seats){seat.charge=0;seat.passHold=0;seat.passer=null;seat.crossHold=0;seat.crossHolder=null}}
+  clearActions(){for(const seat of this.seats){seat.charge=0;seat.throughHeld=false;seat.passHold=0;seat.passer=null;seat.crossHold=0;seat.crossHolder=null}}
    keys=new Set<string>(); screen!:Phaser.Textures.CanvasTexture; broadcast=new Broadcast();
   timePlayed=0; half=1; goals=[0,0]; active=false; lock=0; aiTime=0;
   colors=[0,0]; names=['','']; prevButtons:boolean[]=[]; ready=false; lastKicker:Player|null=null;
@@ -72,7 +72,7 @@ class Match extends Phaser.Scene {
     this.cross=null;this.shot=false;this.aiTime=.95;
     this.notice='Keeper claims';this.noticeTime=1;
   }
-  through(side=0){
+  through(side:number,power:number){
     const seat=this.seats[side],p=this.owner;
     if(!this.active||this.dead||this.celebration||this.exchange||this.kickoffDelay>0||this.menu.box.open||!p||p.side!==side||seat.selected!==p)return;
     const dir=this.direction(side),aim=seat.facing;
@@ -80,17 +80,17 @@ class Match extends Phaser.Scene {
     const rivals=this.onPitch().filter(t=>t.side!==side);
     const options=peers.map(receiver=>{
       const d=distance(p,receiver),stride=clamp(receiver.runSpeed/14,0,1);
-      const lead=clamp(3+d*.19+stride*2,3,11);
+      const lead=clamp(1.7+d*.10+stride+power*7,2,13);
       const x=clamp(receiver.x+lead*(dir*.78+Math.cos(receiver.heading)*stride*.32),field.left+1,field.right-1);
       const y=clamp(receiver.y+lead*(aim.y*.32+Math.sin(receiver.heading)*stride*.58),field.top+1,field.bottom-1);
       const dx=x-p.x,dy=y-p.y,range=Math.hypot(dx,dy)||1;
       const space=Math.min(8,...rivals.map(r=>Math.hypot(x-r.x,y-r.y)));
-      const score=28*(dx*aim.x+dy*aim.y)/range+space*.6-Math.abs(range-21)*.52+stride*2-(dx*dir<1?24:0);
+      const score=28*(dx*aim.x+dy*aim.y)/range+space*.6-Math.abs(range-(12+power*23))*.52+stride*2-(dx*dir<1?24:0);
       return {x,y,receiver,score,range};
     }).sort((a,b)=>b.score-a.score);
     const best=options[0];if(!best)return;
-    const pass=delivery(this.ball,best,p.profile.passing,.46,(p.runSpeed-8)/8);
-    this.kick(pass.x,pass.y,Math.min(41,Math.max(pass.speed,best.range*.54+9)));
+    const pass=delivery(this.ball,best,p.profile.passing,power,(p.runSpeed-8)/8);
+    this.kick(pass.x,pass.y,Math.min(43,Math.max(pass.speed*(.82+.24*power),best.range*.54+4+power*5)));
     this.runOn=best;this.passFrom=p;p.record.attempts++;sound.play('pass');
     seat.selected=best.receiver;seat.next=null;
   }
@@ -233,7 +233,7 @@ class Match extends Phaser.Scene {
       this.keys.add(e.code);
       if(e.repeat)return;
       if(e.code==='KeyJ')this.startPass();
-      if(e.code==='KeyI')this.through();
+      if(e.code==='KeyI')this.startPass(0,true);
       if(e.code==='KeyK')this.shootOrPoke();
       if(e.code==='KeyL')this.crossOrSlide();
       if(e.code==='KeyQ')this.switchPlayer();
@@ -242,6 +242,7 @@ class Match extends Phaser.Scene {
     });
     this.input.keyboard?.on('keyup',(e:KeyboardEvent)=>{
       this.keys.delete(e.code);
+      if(e.code==='KeyI'&&!this.menu.box.open)this.releasePass(0,true);
       if(e.code==='KeyJ'&&!this.menu.box.open)this.releasePass();
       if(e.code==='KeyK'&&!this.menu.box.open)this.shoot();
       if(e.code==='KeyL'&&!this.menu.box.open)this.releaseCross();
@@ -324,7 +325,7 @@ class Match extends Phaser.Scene {
     const preview=seat.next;
     const next=preview&&this.onPitch().includes(preview)&&preview.side===side&&preview!==seat.selected?preview:this.nextSwitch(side);
     if(!next)return;
-    seat.charge=0;seat.passHold=0;seat.passer=null;seat.crossHold=0;seat.crossHolder=null;
+    seat.charge=0;seat.throughHeld=false;seat.passHold=0;seat.passer=null;seat.crossHold=0;seat.crossHolder=null;
     this.mark(next);seat.next=null;seat.next=this.nextSwitch(side);
   }
   closest(side:number,target:{x:number,y:number}){
@@ -340,14 +341,17 @@ class Match extends Phaser.Scene {
     this.passFrom=null;this.shotFrom=null;this.cross=null;this.scorer=this.owner;this.lastTouch=this.owner.side;this.flight=0;this.shot=false;
     this.owner.heading=Math.atan2(dy,dx);this.owner.strike=.24;this.lastKicker=this.owner;this.owner=null;this.lock=.22;
   }
-  startPass(side=0){
+  startPass(side=0,through=false){
+    if(through&&(this.dead||this.owner!==this.seats[side].selected))return;
     if(this.owner?.side!==side||this.celebration||this.dead?.label==='Penalty')return;
-    const seat=this.seats[side];seat.passer=this.owner.record;seat.passHold=.015;
+    const seat=this.seats[side];seat.passer=this.owner.record;seat.throughHeld=through;seat.passHold=.015;
   }
-  releasePass(side=0){
+  releasePass(side=0,through=false){
     const seat=this.seats[side],power=seat.passHold;
+    if(through!==seat.throughHeld)return;
     const valid=!!seat.passer&&seat.passer===this.owner?.record;
-    seat.passHold=0;seat.passer=null;if(valid)this.pass(side,power);
+    seat.passHold=0;seat.passer=null;seat.throughHeld=false;
+    if(valid){if(through)this.through(side,power);else this.pass(side,power)}
   }
   pass(side=0,power=.4){
     const seat=this.seats[side];
@@ -732,8 +736,8 @@ class Match extends Phaser.Scene {
     if(magnitude>.7&&seat.skillReady){seat.skillReady=false;this.skillMove(side,Math.abs(rx)>Math.abs(ry)?Math.sign(rx):0,Math.abs(ry)>=Math.abs(rx)?Math.sign(ry):0)}
     if(seat.crossHolder&&seat.crossHolder!==this.owner?.record){seat.crossHold=0;seat.crossHolder=null}
     if(seat.crossHolder)seat.crossHold=Math.min(1,seat.crossHold+dt);
-    if(seat.passer!==this.owner?.record){seat.passer=null;seat.passHold=0}
-    if(seat.passer)seat.passHold=Math.min(1,seat.passHold+dt);
+    if(seat.passer!==this.owner?.record){seat.passer=null;seat.throughHeld=false;seat.passHold=0}
+    if(seat.passer)seat.passHold=Math.min(1,seat.passHold+dt*(seat.throughHeld?1.25:1));
     if(seat.charge)seat.charge+=dt;
     const key=(...codes:string[])=>Number(side===0&&codes.some(k=>this.keys.has(k)));
     let dx=key('ArrowRight','KeyD')-key('ArrowLeft','KeyA'),dy=key('KeyS','ArrowDown')-key('KeyW','ArrowUp');
@@ -754,7 +758,8 @@ class Match extends Phaser.Scene {
       }
     }
     if(this.dead?.label==='Penalty'&&this.owner?.side===side&&(dx||dy)){seat.facing={x:this.direction(side),y:clamp(dy,-1,1)}}
-    if(pressed(3))this.through(side);
+    if(pressed(3))this.startPass(side,true);
+    if(!buttons[3]&&previous[3])this.releasePass(side,true);
     if(pressed(0))this.startPass(side);
     if(!buttons[0]&&previous[0])this.releasePass(side);
     if(pressed(1))this.shootOrPoke(side);

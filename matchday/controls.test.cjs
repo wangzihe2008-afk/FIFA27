@@ -542,6 +542,8 @@ for(const side of [0,1])for(const half of [1,2]){
     Object.assign(r,{x:50+15*d,y:32,heading:Math.PI/2,runSpeed:12});
     m.seats[side].facing={x:d,y:0};
     m.readSeat(side,null,[false,false,false,true],[],1/60);
+    assert.equal(m.owner===p,true);
+    m.readSeat(side,null,[],[false,false,false,true],1/60);
     assert.equal(m.owner,null);assert.equal(m.runOn.receiver===r,true);
     assert.ok((m.runOn.x-r.x)*d>3&&m.runOn.y>r.y);
     assert.equal(p.record.attempts,1);assert.ok(m.ball.vx*d>0);
@@ -549,3 +551,20 @@ for(const side of [0,1])for(const half of [1,2]){
   }
 }
 console.log('Keeper possession, challenge eligibility, eight-second corners and through balls passed for both sides and halves.');
+function weighted(frames,cancel=false){
+  const m=fixture(),p=m.selected,r=m.players[8];
+  for(const q of m.players){q.x=12;q.y=60}
+  m.owner=p;p.x=50;p.y=32;r.x=65;r.y=32;
+  m.startPass(0,true);
+  for(let i=0;i<frames;i++)m.readSeat(0,null,[],[],1/60);
+  if(cancel)m.switchPlayer(0);
+  m.releasePass(0,true);
+  if(cancel){assert.equal(m.runOn,null);return}
+  return [Math.hypot(m.ball.vx,m.ball.vy),m.runOn.x];
+}
+const weights=[1,20,48,90].map(f=>weighted(f));
+for(const i of [0,1]){
+  assert.ok(weights[0][i]<weights[1][i]&&weights[1][i]<weights[2][i]);
+  assert.ok(Math.abs(weights[2][i]-weights[3][i])<.001);
+}
+weighted(20,true);console.log('Through-ball speed, lead, cap and cancellation passed',weights);

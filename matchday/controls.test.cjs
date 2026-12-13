@@ -297,7 +297,7 @@ function playMatch(fps,club,multi){
   for(let frame=0;frame<fps*800&&match.active;frame++){
     const t=frame/fps;
     if(match.menu.box.open&&match.menu.reason==='interval'){
-      match.menu.close();match.half=2;match.lastAttack=null;match.restart(1);
+      assert.equal(match.timePlayed,90);match.menu.close();match.half=2;match.lastAttack=null;match.restart(1);
     }
     if(match.dead&&match.human(match.dead.side)&&match.dead.delay<0){
       const side=match.dead.side;
@@ -321,11 +321,11 @@ function playMatch(fps,club,multi){
     for(const p of match.onPitch())assert.ok(Number.isFinite(p.x+p.y+p.record.stamina+p.record.fitnessLimit+p.stride+p.runSpeed));
     if(match.owner)assert.ok(match.onPitch().includes(match.owner));
   }
-  assert.equal(match.menu.reason,'full');
-  assert.ok(checked>fps*150);
+  assert.equal(match.menu.reason,'full');assert.equal(match.timePlayed,180);
+  assert.ok(checked>fps*75);
   console.log('Full match passed', {fps,club,multi,seconds:match.timePlayed,movementFrames:checked});
 }
-if(process.argv.includes('--full'))for(const args of [[60,0,false],[120,2,true],[240,0,true]])playMatch(...args);
+if(process.argv.includes('--full'))for(const args of [[60,0,false],[120,2,true],[240,156,true],[60,196,false]])playMatch(...args);
 
 // Hold position, power, fatigue, target, and error samples constant across profiles.
 {
@@ -393,3 +393,63 @@ for(const side of [0,1]){
   }
 }
 console.log('Both directions: no teammate trapping a shot, normal pass reception, blocks and rebounds passed.');
+
+{
+  const {clubs,adjacent,divisions,TeamSheet}=context;
+  assert.equal(clubs.length,198);
+  assert.deepEqual(divisions.map(g=>g.length),[20,20,24,20,22,18,18,18,18,20]);
+  for(const group of divisions){
+    const visited=new Set();let id=group[0];
+    for(let j=0;j<group.length;j++){
+      visited.add(id);
+      const team=new TeamSheet(id);
+      assert.equal(team.lineup.length,11);
+      assert.equal(team.roster.length,18);
+      assert.equal(new Set(team.roster.map(p=>p.profile.number)).size,18,clubs[id].name);
+      assert.equal(new Set(team.roster.map(p=>p.profile.name)).size,18,clubs[id].name);
+      assert.ok(team.roster.every(p=>p.profile.name&&!p.profile.name.includes('Cruyff')));
+      assert.ok(team.replace(0,team.roster[11]));
+      assert.ok(team.replace(7,team.roster[13]));
+      assert.equal(adjacent(adjacent(id,1),-1),id);
+      id=adjacent(id,1);
+    }
+    assert.equal(visited.size,group.length);assert.equal(id,group[0]);
+  }
+  const match=fixture();
+  for(let i=0;i<25;i++){
+    const poses=[];
+    for(let j=0;j<8;j++){
+      const prev=match.lastCelebration;
+      match.goal(0,match.selected);
+      assert.notEqual(prev,match.lastCelebration);
+      poses.push(match.lastCelebration);
+    }
+    assert.equal(new Set(poses).size,8);
+    assert.ok(poses.slice(0,3).includes(0));
+  }
+  assert.equal(context.foulDecision({x:4,y:32},{x:4.6,y:32},{x:6,y:32},0,'poke',1),null);
+  context.lobby.multiplayer=false;context.lobby.pads=[null,null];context.navigator.getGamepads=()=>[];
+  const duel=fixture(),def=duel.players[14],owner=duel.selected;
+  duel.owner=owner;owner.x=50;owner.y=32;def.x=54.5;def.y=32;duel.ball={x:51,y:32,z:0,vx:0,vy:0,vz:0};
+  duel.update(0,1000/60);assert.equal(def.attempt,'slide');
+  console.log('198 lineups, substitutions, navigation, eight poses, standing challenges and AI slides passed.');
+}
+
+for(const kind of ['slide','poke'])for(const fps of [60,120,240]){
+  context.lobby.multiplayer=true;
+  const m=fixture(),winner=m.selected,loser=m.owner;
+  winner.x=50;winner.y=32;winner.heading=0;loser.x=52;loser.y=32;
+  m.ball={x:51,y:32,z:0,vx:0,vy:0,vz:0};
+  m.tackle(winner,kind);m.finishTackle(winner);
+  assert.equal(m.owner,winner);assert.equal(winner.slide,0);
+  m.keys.add('KeyA');
+  for(let frame=1;frame<=fps/2;frame++){
+    m.tackle(loser,'poke');assert.equal(loser.attempt,null);
+    m.update(0,1000/fps);
+    assert.equal(m.owner,winner);
+  }
+  assert.ok(winner.x<49);
+  m.tackle(loser,'poke');assert.equal(loser.attempt,'poke');
+  m.takeShot(winner,{x:1,y:0},.6);assert.equal(m.owner,null);
+}
+console.log('Half-second counter-tackle protection, immediate steering and expiry passed.');

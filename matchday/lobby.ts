@@ -1,9 +1,9 @@
-import { clubs } from './squads';
+import { clubs,leagueNames,leagueIds,adjacent,divisions } from './squads';
 import { crests, leagueCrests } from './crests';
 import { makeSprite } from './broadcast';
 
 const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
-const leagueNames=['Serie A','Premier League'];
+
 // Club stars are Kick Off ratings. United's live ATT / MID / DEF match the supplied matchday capture.
 const ratings=[[4,80,79,79],[4.5,83,83,81],[4.5,87,83,80],[5,87,84,84]];
 const venues=['San Siro','San Siro','Old Trafford','Etihad Stadium'];
@@ -17,7 +17,7 @@ export class Lobby {
   editing=0;
   previous=new Map<number,boolean[]>();
   pane=get('lobbyBody');
-  legend=get<HTMLInputElement>('icon');
+
   constructor(private start:()=>void,private fullscreen:()=>void,private stadium:()=>HTMLCanvasElement){
     this.show('home');
     window.addEventListener('keydown',e=>{
@@ -50,7 +50,7 @@ export class Lobby {
       const club=this.sides[0];
       this.pane.innerHTML='<div class="arrival"><img alt=""><div><small>HOME GROUND</small><h2></h2><p></p></div></div>';
       const stadium=this.stadium();stadium.className='arrivalStadium';stadium.setAttribute('aria-hidden','true');this.pane.prepend(stadium);
-      this.pane.querySelector('img')!.src=crests[club];this.pane.querySelector('h2')!.textContent=venues[club];
+      this.pane.querySelector('img')!.src=crests[club];this.pane.querySelector('h2')!.textContent=venues[club]??clubs[club].name;
       this.pane.querySelector('p')!.textContent=this.sides.map(i=>clubs[i].name).join('  v  ');
       window.setTimeout(()=>{if(this.screen==='arrival'){this.screen='match';this.start()}},1150);return;
     }
@@ -65,13 +65,15 @@ export class Lobby {
         const device=human?(this.pads[side]===null?'Keyboard & mouse':'Controller '+(side+1)):'Computer';
         panel.insertAdjacentHTML('beforeend','<div class="device">'+(human?(this.pads[side]===null?'⌨':'<i class="padIcon" aria-label="Controller"><b>✚</b><em>⠿</em></i>'):'AI')+'</div><h2>'+(human?'Player '+(side+1):'AI opponent')+'</h2><p>'+device+'</p>');
       }else if(page==='teams'){
-        const rank=ratings[club],league=Math.floor(club/2);
+        const league=leagueIds[club];
+        const mean=(a:number,b:number)=>Math.round(clubs[club].squad.slice(a,b).reduce((sum,p)=>sum+p.overall,0)/(b-a));
+        const rank=ratings[club]??[Math.max(1,Math.min(5,Math.round((mean(0,11)-46)/4)/2)),mean(8,11),mean(5,8),mean(0,5)];
         panel.innerHTML+='<h2>'+clubs[club].name+'</h2>';
-        const clubRow=this.selector(side,'club',()=>this.cycleClub(side));
+        const clubRow=this.selector(side,'club',d=>this.cycleClub(side,d));
         const img=document.createElement('img');img.className='clubBadge';img.alt=clubs[club].name;img.src=crests[club];clubRow.insertBefore(img,clubRow.lastChild);panel.append(clubRow);
         const stats=document.createElement('div');stats.className='clubStats';
         stats.innerHTML='<div class="stars" aria-label="'+rank[0]+' stars"><span style="width:'+rank[0]*20+'%">★★★★★</span>★★★★★</div><dl>'+['ATT','MID','DEF'].map((s,i)=>'<div><dt>'+s+'</dt><dd>'+rank[i+1]+'</dd></div>').join('')+'</dl>';panel.append(stats);
-        const leagues=this.selector(side,'league',()=>this.cycleLeague(side));leagues.classList.add('leagueRow');
+        const leagues=this.selector(side,'league',d=>this.cycleLeague(side,d));leagues.classList.add('leagueRow');
         const brand=document.createElement('span');brand.className='leagueBrand';brand.innerHTML='<img alt=""><b>'+leagueNames[league]+'</b>';brand.querySelector('img')!.src=leagueCrests[league];
         leagues.insertBefore(brand,leagues.lastChild);panel.append(leagues);
       }else{
@@ -94,8 +96,8 @@ export class Lobby {
       const msg=document.createElement('span');msg.textContent='Press × / A on a controller to join.';footer.append(msg);
     }
     if(page==='teams'){
-      const legend=this.legend;
-      const label=document.createElement('label');legend.hidden=false;label.append(legend,' Johan Cruyff · Home XI');footer.append(label);
+      const i=this.sides[this.editing],group=divisions[leagueIds[i]];
+      const count=document.createElement('span');count.textContent=(group.indexOf(i)+1)+' / '+group.length+' clubs · 90s per half';footer.append(count);
     }
     if(page==='teams'||page==='kits'){
       const hint=document.createElement('span');hint.textContent=page==='teams'?'← → Club   ·   ↑ ↓ League':'← → Change kit';
@@ -104,21 +106,21 @@ export class Lobby {
     footer.append(this.button(page==='sides'?'Continue':page==='kits'&&this.editing===1?'Start match':this.editing?'Confirm away':'Confirm home',()=>this.next(),'primary'));
     footer.querySelector<HTMLElement>('.primary')!.focus({preventScroll:true});
   }
-  selector(side:number,label:string,change:()=>void){
+  selector(side:number,label:string,change:(direction:number)=>void){
     const row=document.createElement('div');row.className='picker '+label;
     for(const sign of ['‹','›']){
-      const b=this.button(sign,change);b.setAttribute('aria-label',(side?'Away ':'Home ')+label+(sign==='‹'?' previous':' next'));
+      const b=this.button(sign,()=>change(sign==="‹"?-1:1));b.setAttribute('aria-label',(side?'Away ':'Home ')+label+(sign==='‹'?' previous':' next'));
       b.disabled=side!==this.editing;row.append(b);
     }
     return row;
   }
-  cycleClub(side:number){this.sides[side]^=1;this.show('teams')}
-  cycleLeague(side:number){this.sides[side]=(this.sides[side]+2)%4;this.show('teams')}
+  cycleClub(side:number,d=1){this.sides[side]=adjacent(this.sides[side],d);this.show('teams')}
+  cycleLeague(side:number,d=1){this.sides[side]=adjacent(this.sides[side],d,true);this.show('teams')}
   cycleKit(side:number){this.strips[side]^=1;this.show('kits')}
   next(){
     if(this.screen==='sides'){this.editing=0;this.show('teams');return}
     if(this.screen==='teams'){
-      if(!this.editing){this.editing=1;if(this.sides[0]===this.sides[1])this.sides[1]^=1}
+      if(!this.editing){this.editing=1;if(this.sides[0]===this.sides[1])this.sides[1]=adjacent(this.sides[0],1)}
       else if(this.sides[0]!==this.sides[1]){this.editing=0;this.show('kits');return}
       else {get('lobbyHint').textContent='Choose two different clubs.';return}
       this.show('teams');return;
@@ -145,7 +147,7 @@ export class Lobby {
     }
     if(key==='confirm'){this.next();return}
     if(this.screen==='teams'){
-      if(key==='left'||key==='right')this.cycleClub(this.editing);else this.cycleLeague(this.editing);
+      if(key==='left'||key==='right')this.cycleClub(this.editing,key==='left'?-1:1);else this.cycleLeague(this.editing,key==='up'?-1:1);
     }else if(this.screen==='kits'&&(key==='left'||key==='right'))this.cycleKit(this.editing);
   }
   poll(devices:(Pick<Gamepad,'index'|'id'|'axes'|'buttons'>|null)[]){

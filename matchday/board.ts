@@ -1,18 +1,37 @@
-import { benches, clubs, cruyff } from './squads';
+import { benches, clubs, codes, roles } from './squads';
 import { formation } from './formation';
 import type { PlayerRecord,TeamSheet } from './matchday';
 
-// Artwork combines FC 27 FUTWIZ item backs and player faces. Cruyff uses his FUT.GG Base Icon portrait.
-// The atlas is ordered like the club and bench lists in squads.ts.
-const milanCards=[cruyff,...clubs.slice(0,2).flatMap(c=>c.squad),...benches.slice(0,2).flat()];
-const manchesterCards=clubs.slice(2).flatMap((c,i)=>[...c.squad,...benches[i+2]]);
-const cards=[...milanCards,...manchesterCards];
+import {makeSprite} from './broadcast';
+const cards=clubs.flatMap((club,i)=>[...club.squad,...benches[i]]);
+const portraits=new Map<PlayerRecord['profile'],string>();
+const displayed=new WeakMap<HTMLElement,PlayerRecord['profile']>();
+function goldCard(p:PlayerRecord['profile']){
+  const index=cards.indexOf(p),club=Math.floor(index/18),slot=index%18;
+  const role=roles[club]?.[slot]??formation.slots[slot]?.role??benchRoles[club][slot-11];
+  const canvas=document.createElement('canvas');canvas.width=288;canvas.height=356;
+  const c=canvas.getContext('2d')!;c.scale(2,2);
+  const gold=c.createLinearGradient(0,0,132,178);
+  ['#ad7126','#ffe7a2','#fff2c6','#d39b41','#ffde86'].forEach((v,i)=>gold.addColorStop(i/4,v));
+  c.beginPath();c.moveTo(2,19);c.lineTo(24,5);c.lineTo(121,5);c.lineTo(142,19);
+  c.lineTo(142,150);c.lineTo(72,176);c.lineTo(2,150);c.closePath();
+  c.fillStyle=gold;c.fill();c.strokeStyle='#fff0b4';c.lineWidth=3;c.stroke();c.clip();
+  c.fillStyle='#fff9cd66';
+  for(let i=0;i<5;i++){c.save();c.translate(60+i*20,0);c.rotate(.52);c.fillRect(0,-80,5,220);c.restore()}
+  const art=makeSprite({profile:p,side:0,number:p.number,keeper:role==='GK',cheering:false,dive:0},clubs[club].kits[0],Math.PI/2,0,false,false);
+  c.imageSmoothingEnabled=false;c.drawImage(art,13,6,22,22,40,11,98,98);
+  c.fillStyle='#302310';c.textAlign='center';c.font='900 32px Arial';c.fillText(String(p.overall),27,49);
+  c.font='bold 15px Arial';c.fillText(role,27,68);
+  c.fillStyle='#24241f';c.fillRect(2,106,140,28);c.fillStyle='#ffecaf';c.font='bold 19px Arial';
+  c.fillText(p.name.split(' ').slice(-1)[0],72,126,132);
+  c.fillStyle='#36240f';c.font='bold 14px Arial';c.fillText(codes[club]+'  ·  #'+p.number,72,151);
+  return 'url("'+canvas.toDataURL()+'")';
+}
 export function paintCard(el:HTMLElement,profile:PlayerRecord['profile']){
-  const manchester=manchesterCards.indexOf(profile);
-  el.classList.toggle('manchesterCard',manchester>=0);
-  if(manchester>=0){el.style.backgroundPosition=(manchester%6)*20+'% '+Math.floor(manchester/6)*20+'%';return}
-  const index=cards.indexOf(profile);
-  el.style.backgroundPosition=(index%8)/7*100+'% '+Math.floor(index/8)/4*100+'%';
+  if(displayed.get(el)===profile)return;
+  if(!portraits.has(profile))portraits.set(profile,goldCard(profile));
+  el.style.backgroundImage=portraits.get(profile)!;el.style.backgroundSize='100% 100%';
+  displayed.set(el,profile);
 }
 const benchRoles=[['GK','CB','LB','CB','DM','CM','ST'],['GK','CB','CB','CM','CM','ST','ST'],['GK','CB','RB','CB','DM','RW','ST'],['GK','CB','LB','RB','CM','CAM','LW']];
 function node(tag:string,cls:string,text=''){
@@ -65,7 +84,7 @@ export class FormationBoard {
             const change=team.pending.find(c=>c.incoming===reserve),p=change?.outgoing??reserve;
             const club=clubs.findIndex(c=>c.name===this.names[side]);
             const idx=benches[club].indexOf(p.profile);
-            row.append(this.card(p,side,change||p.status==='Off'?'OFF':benchRoles[club][idx],change?'off':undefined));
+            row.append(this.card(p,side,change||p.status==='Off'?'OFF':(roles[club]?.[idx+11]??benchRoles[club]?.[idx]??"SUB"),change?'off':undefined));
           }
         }else{
           const pitch=node('div','formationPitch');panel.append(pitch);

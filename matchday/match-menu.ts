@@ -193,7 +193,7 @@ export class MatchMenu {
       map.replaceChildren();const title=document.createElement('h3');title.textContent='Overview';
       const caption=document.createElement('p');caption.textContent='Position heat map';map.append(title,this.pitch(p.heat,team.lineup.indexOf(p)),caption);
       details.replaceChildren();const heading=document.createElement('h3');heading.textContent=names[side];details.append(heading);
-      const values=[['Goals',p.goals],['Shots',p.shots],['Shots on target',p.onTarget],['Pass attempts',p.attempts],['Pass accuracy',p.attempts?Math.round(p.passes/p.attempts*100)+'%':'—'],['Ball wins',p.tackles],['Saves',p.saves],['Stamina',Math.round(p.stamina)+'%'],['Minutes played',Math.floor(p.seconds/4)],['Distance covered',(p.distance/1000).toFixed(2)+' km'],['Status',p.status]];
+      const values=[['Goals',p.goals],['Shots',p.shots],['Shots on target',p.onTarget],['Pass attempts',p.attempts],['Pass accuracy',p.attempts?Math.round(p.passes/p.attempts*100)+'%':'—'],['Ball wins',p.tackles],['Saves',p.saves],['Stamina',Math.round(p.stamina)+'%'],['Minutes played',Math.min(90,Math.floor(p.seconds/2))],['Distance covered',(p.distance/1000).toFixed(2)+' km'],['Status',p.status]];
       const table=document.createElement('table');table.className='playerDetails';for(const [label,value] of values){const tr=table.insertRow();tr.insertCell().textContent=String(label);tr.insertCell().textContent=String(value)}details.append(table);
     };
     for(const p of [...team.lineup,...team.roster.filter(p=>p.status==='Off')]){

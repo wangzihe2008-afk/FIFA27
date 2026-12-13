@@ -1,6 +1,6 @@
-import { benches, clubs, cruyff } from './squads';
+import { benches, clubs } from './squads';
 
-export type Profile = typeof cruyff;
+export type Profile = typeof clubs[number]["squad"][number];
 export type PlayerRecord = {
   profile:Profile, keeper:boolean, status:'Playing'|'Bench'|'Off'|'Sent off',
   stamina:number, fitnessLimit:number,
@@ -20,9 +20,9 @@ export class TeamSheet {
     if(!this.eligible(slot).includes(incoming))return false;
     this.pending.push({outgoing,incoming});return true;
   }
-  constructor(club:number, icon:boolean){
+  constructor(club:number){
     const starters=clubs[club].squad.map(p=>p);
-    if(icon)starters[club===0?7:9]=cruyff;
+
     this.roster=[...starters,...benches[club]].map((profile,i)=>({
       profile, keeper:i===0||i===11, status:i<11?'Playing':'Bench',
       stamina:100,fitnessLimit:100,heat:Array(200).fill(0),distance:0,seconds:0,yellowCards:0,fouls:0,goals:0, attempts:0, passes:0, shots:0, onTarget:0, tackles:0, saves:0

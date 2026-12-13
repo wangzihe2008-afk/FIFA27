@@ -76,3 +76,12 @@ export const appearances:Record<string,Palette>={
   "Phil Foden":[0x875c43,0x28201d,'crop'],
   "Jérémy Doku":[0x89563d,0x2b2422,'crop']
 };
+
+// Stable pixel palettes for squad members without a custom portrait.
+export function paletteFor(name:string):Palette{
+  if(appearances[name])return appearances[name];
+  const seed=Array.from(name).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,17);
+  const cuts:Cut[]=['crop','fade','curls','part','swept','braids','locks','buzz'];
+  return [[0xd8a582,0xb47a5c,0x88553e,0xedc4a2,0xc39171][seed%5],
+    [0x251c19,0x47342a,0x161518,0x30221a,0x946844][(seed>>>6)%5],cuts[(seed>>>12)%8]];
+}

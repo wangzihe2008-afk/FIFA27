@@ -1,4 +1,4 @@
-import {appearances} from './appearance';
+import {paletteFor} from './appearance';
 import {mouth,field} from './football';
 // All dimensions in this renderer are visual units. Match physics stays in pitch coordinates.
 export type Footballer = {
@@ -151,7 +151,7 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
   c.lineCap='round';c.lineJoin='round';
   const sine=Math.sin(angle),cosine=Math.cos(angle);
   const swing=running?Math.sin(phase):0;
-  const [skin,hair,cut]=appearances[player.profile.name];
+  const [skin,hair,cut]=paletteFor(player.profile.name);
   const shorts=player.side===0?0x263447:0xe2e5d9;
   const smooth=(x:number)=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
   const sway=running?Math.cos(phase):0;
@@ -160,7 +160,10 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
   const landing=pose===0?smooth((poseTime-.69)/.18):0;
   const compress=pose===0?Math.exp(-(((poseTime-.9)/.14)**2))*4:0;
   const breathing=pose>=0?Math.sin(4*poseTime)*.6:0;
-  const rise=-kneel*9-compress+(running?Math.abs(sway)*1.35:0);
+  const wave=pose===6?open*Math.sin(5*poseTime):0;
+  const robot=pose===7?open*Math.tanh(6*Math.sin(6*poseTime)):0;
+  lean+=wave*.9+robot*.38;
+  const rise=-(pose===6?open*5+wave*1.8:0)-kneel*9-compress+(running?Math.abs(sway)*1.35:0);
   const torsion=swing*1.25+kickPhase*1.1;
   // Project the spine and pelvis separately so shoulders counter-rotate with the hips.
   function point(forward:number,across:number,z:number):Point{
@@ -180,7 +183,7 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
   function leg(s:number){
     const stride=kicking?(s===1?1.65*kickPhase:-.38):s*swing;
     const recovery=Math.max(0,-s*sway);
-    const spread=2.6+landing*3+(s*lean>0?Math.abs(lean)*2:0);
+    const spread=(pose===6?open*5:0)+2.6+landing*3+(s*lean>0?Math.abs(lean)*2:0);
     const hip=point(s*torsion*.78,s*2.35,19+rise);
     const knee=point(stride*4+1+recovery*3,s*spread,11+rise+Math.max(0,stride)*2);
     const kneeFinal=mix(knee,point(3,s*3,2),kneel);
@@ -210,6 +213,12 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
         targetElbow=point(0,s*6,39);targetHand=point(0,s*6,46+pulse*.5);
       }else if(pose===3){
         targetElbow=point(0,s*10,32+pulse);targetHand=point(0,s*17,32+1.5*pulse);
+      }else if(pose===6){
+        targetElbow=point(0,s*10,31+rise+wave*s*4);
+        targetHand=point(1,s*16,30+rise+wave*s*8);
+      }else if(pose===7){
+        targetElbow=point(0,s*10,31+2*s*robot);
+        targetHand=point(1,s*10,31+10*s*robot);
       }else if(pose===4){
         const pump=s===1?Math.sin(poseTime*9):0;
         targetElbow=point(0,s*8,31+4*pump);targetHand=point(1,s*5,37+6*pump);
@@ -332,10 +341,16 @@ export class Broadcast {
       ctx.drawImage(sprite,x-24*scale*.73,y-51*scale*.73,48*scale*.73,56*scale*.73);
     }
     const jump=pose===0&&time<.85?Math.sin(time/.85*Math.PI)*65:0;
-    const slide=pose===1?40-100*(1-Math.min(1,time/1.35))**3:0;
+    const slide=pose===6?24*Math.sin(time*2.8):pose===1?40-100*(1-Math.min(1,time/1.35))**3:0;
     const turn=pose===0&&time<.85?Math.PI/2+Math.PI*2*time/.85:pose===1?.87:Math.PI/2+Math.sin(time*2)*.1;
     const sprite=makeSprite({...hero,cheering:false},colours[hero.side],turn,0,false,false,pose,time);
     oval(ctx,cx+slide,cy,23*scale/2,7*scale/2,'#10251c77');
+    if(pose===6){
+      ctx.save();ctx.translate(cx+slide,cy+3);ctx.rotate(.085*Math.sin(5*time));
+      oval(ctx,0,0,17*scale,2.7*scale,'#137886');
+      oval(ctx,0,-3,17*scale,2.4*scale,'#e3fff6');
+      oval(ctx,0,-3,15*scale,.8*scale,'#20c8bc');ctx.restore();
+    }
     ctx.drawImage(sprite,cx+slide-24*scale,cy-51*scale-jump,48*scale,56*scale);
     if(pose===1&&time<1.4){
       for(let i=0;i<24;i++){

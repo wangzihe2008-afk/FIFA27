@@ -3,7 +3,6 @@
 function player(name:string, number:number, overall:number, pace:number, shooting:number, passing:number, dribbling:number, defending:number){
   return {name,number,overall,pace,shooting,passing,dribbling,defending};
 }
-export const cruyff=player('Johan Cruyff',14,93,90,91,90,94,42); // Base Icon, not a promo card.
 export const clubs=[
   {name:'AC Milan',kits:[0xc52a38,0xf5f3ea],squad:[
     player('Mike Maignan',16,87,56,25,81,45,32),
@@ -93,3 +92,28 @@ export const benches=[
     player("Jérémy Doku",11,84,91,75,78,88,40)
   ]
 ];
+
+import { teams } from './league-data';
+export const leagueNames=['Serie A','Premier League','Championship','La Liga','La Liga 2','Bundesliga','2. Bundesliga','Ligue 1','Ligue 2','Serie B'];
+export const leagueIds=[0,0,1,1],codes=['MIL','INT','MUN','MCI'];
+export const roles:string[][]=[];
+const numbers=[1,2,4,5,3,6,8,10,7,9,11,13,12,15,16,17,19,21];
+const known:Record<string,number>={'Kylian Mbappé':10,'Vini Jr.':7,'Jude Bellingham':5,'Lamine Yamal':10,'Harry Kane':9,'Bukayo Saka':7,'Ousmane Dembélé':10,'Jamal Musiala':10,'Pedri':8,'Raphinha':11};
+for(const [league,name,code,home,rows] of teams){
+  const reserved=new Set(rows.map(r=>known[r[0]]).filter(Boolean));
+  const available=numbers.filter(n=>!reserved.has(n));
+  const roster=rows.map(([name,role,overall,pace,shooting,passing,dribbling,defending],i)=>{
+    const number=known[name]??(available.includes(numbers[i])?numbers[i]:available[0]);
+    if(available.includes(number))available.splice(available.indexOf(number),1);
+    return player(name,number,overall,pace,shooting,passing,dribbling,defending);
+  });
+  roles[clubs.length]=rows.map(r=>r[1]);
+  clubs.push({name,kits:[home,[0xf6f5ed,0xffd330,0x72c4eb].includes(home)?0x162846:0xf6f5ed],squad:roster.slice(0,11)});
+  benches.push(roster.slice(11));leagueIds.push(league);codes.push(code);
+}
+export const divisions=leagueNames.map((_,i)=>leagueIds.flatMap((id,j)=>id===i?[j]:[]));
+export function adjacent(club:number,direction:number,league=false){
+  const id=leagueIds[club],group=divisions[id];
+  if(league)return divisions[(id+direction+divisions.length)%divisions.length][0];
+  return group[(group.indexOf(club)+direction+group.length)%group.length];
+}

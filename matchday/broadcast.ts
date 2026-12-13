@@ -3,7 +3,7 @@ import {mouth,field} from './football';
 // All dimensions in this renderer are visual units. Match physics stays in pitch coordinates.
 export type Footballer = {
   x:number, y:number, side:number, number:number, profile:{name:string},
-  dive:number, diveDir:number, diveHeight?:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
+  lean?:number, visualHeading?:number, dive:number, diveDir:number, diveHeight?:number, cheering:boolean, jump:number, keeper:boolean, slide:number, heading:number, stride:number, moving:boolean, strike:number
 };
 type Point = {x:number, y:number};
 const width=2840, height=928;
@@ -146,59 +146,97 @@ function tint(hex:number,factor:number){
 }
 
 // Pose a small articulated figure in local 3D space, then project it onto a low-resolution sprite.
-export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean,pose=-1,poseTime=0){
+export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"keeper"|"cheering"|"dive">,kit:number,angle:number,phase:number,kicking:boolean,running:boolean,pose=-1,poseTime=0,lean=0,kickPhase=kicking?1:0){
   const canvas=surface(48,56),c=canvas.getContext('2d')!;
   c.lineCap='round';c.lineJoin='round';
   const sine=Math.sin(angle),cosine=Math.cos(angle);
   const swing=running?Math.sin(phase):0;
   const [skin,hair,cut]=appearances[player.profile.name];
   const shorts=player.side===0?0x263447:0xe2e5d9;
-  const rise=pose===1?-10:running?Math.abs(swing)*1.25:0;
+  const smooth=(x:number)=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
+  const sway=running?Math.cos(phase):0;
+  const open=smooth((poseTime-.06)/.54);
+  const kneel=pose===1?smooth(poseTime/.38):0;
+  const landing=pose===0?smooth((poseTime-.69)/.18):0;
+  const compress=pose===0?Math.exp(-(((poseTime-.9)/.14)**2))*4:0;
+  const breathing=pose>=0?Math.sin(4*poseTime)*.6:0;
+  const rise=-kneel*9-compress+(running?Math.abs(sway)*1.35:0);
+  const torsion=swing*1.25+kickPhase*1.1;
+  // Project the spine and pelvis separately so shoulders counter-rotate with the hips.
   function point(forward:number,across:number,z:number):Point{
+    const spine=smooth((z-rise-17)/17);
+    const leanForward=(running?2.5:0)-kneel*3.5+kickPhase*1.6;
+    forward+=spine*(leanForward-across*torsion*.27);
+    across+=spine*lean*4;
+    z+=spine*(breathing-across*lean*.18);
     return {x:24+forward*cosine-across*sine,y:51+(forward*sine+across*cosine)*.42-z};
   }
+  const mix=(a:Point,b:Point,t:number)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
   function limb(a:Point,b:Point,r:number,color:number){
-    c.lineWidth=r+1.3;path(c,[a,b],undefined,tint(color,.6));c.lineWidth=r;path(c,[a,b],undefined,tint(color,.9));
-    c.lineWidth=Math.max(1,r*.4);path(c,[{x:a.x-1,y:a.y-1},{x:b.x-1,y:b.y-1}],undefined,tint(color,1.12));
+    c.lineWidth=r+1.1;path(c,[a,b],undefined,tint(color,.58));c.lineWidth=r;path(c,[a,b],undefined,tint(color,.97));
+    c.lineWidth=Math.max(.75,r*.35);path(c,[{x:a.x-.7,y:a.y-.4},{x:b.x-.7,y:b.y-.4}],undefined,tint(color,1.15));
   }
   const sides=cosine>0?[-1,1]:[1,-1];
   function leg(s:number){
-    const stride=pose===1?(s===1?-.8:-.5):kicking?(s===1?1.65:-.45):s*swing;
-    const knee=point(stride*5+1,s*2.4,11+rise+Math.max(0,stride)*3);
-    const ankle=point(stride*7-(stride<0?3:0),s*(pose===0?5:2.6),3+Math.max(0,-stride)*4+(kicking&&s===1?7:0));
-    const hip=point(0,s*2.4,19+rise);
-    if(pose===1){const kneeDown=point(3,s*3,2);limb(hip,kneeDown,4.4,skin);limb(kneeDown,point(-6,s*3,2),3.4,kit);return}
-    limb(hip,knee,4.2,skin);limb(hip,point(stride*3,s*2.5,15+rise),5.5,shorts);
-    limb(knee,ankle,3.4,kit);limb(ankle,point(stride*7+2.6,s*2.7,ankle.y<43?8:2),3,0x25292c);
+    const stride=kicking?(s===1?1.65*kickPhase:-.38):s*swing;
+    const recovery=Math.max(0,-s*sway);
+    const spread=2.6+landing*3+(s*lean>0?Math.abs(lean)*2:0);
+    const hip=point(s*torsion*.78,s*2.35,19+rise);
+    const knee=point(stride*4+1+recovery*3,s*spread,11+rise+Math.max(0,stride)*2);
+    const kneeFinal=mix(knee,point(3,s*3,2),kneel);
+    const heelLift=running?recovery*(3+Math.max(0,-stride)*4):0;
+    const footZ=2.6+heelLift+(kicking&&s===1?7*kickPhase:0);
+    const footX=stride*7-recovery*2;
+    const ankle=mix(point(footX,s*spread,footZ),point(-5,s*3,2),kneel);
+    const toe=mix(point(footX+2.9,s*spread,Math.max(1.4,footZ-1.2-recovery*1.6)),point(-7,s*3,1.5),kneel);
+    limb(hip,kneeFinal,3.65,skin);limb(hip,mix(hip,kneeFinal,.55),5,shorts);
+    limb(kneeFinal,ankle,3,kit);limb(mix(kneeFinal,ankle,.15),mix(kneeFinal,ankle,.22),3.25,0xe7e9dd);
+    limb(ankle,toe,2.65,0x222935);
   }
   function arm(s:number){
-    const shoulder=point(.8,s*4.5,32+rise),elbow=point(-2-s*swing*3,s*5.5,26+rise);
-    const hand=point(1-s*swing*5,s*6,22+rise+Math.abs(swing)*2);
+    const shoulder=point(.45,s*4.6,32+rise);
+    const balance=lean*s>0?Math.abs(lean)*4:0;
+    let elbow=point(-2-s*swing*3,s*(5.4+balance),26+rise+balance);
+    let hand=point(1-s*swing*5,s*(6+balance*1.5),22+rise+Math.abs(swing)*3+balance);
     if(pose>=0){
-      let elbowPose:Point,handPose:Point;
-      if(pose===0){ // Jump, turn and land in a wide Siu stance.
-        const airborne=poseTime<.85;
-        elbowPose=point(0,s*8,airborne?38:26);handPose=point(0,s*12,airborne?45:19);
-      }else if(pose===1){elbowPose=point(-2,s*8,30+rise);handPose=point(-2,s*12,34+rise)}
-      else if(pose===2){elbowPose=point(0,s*6,40);handPose=point(0,s*6,49)}
-      else if(pose===3){elbowPose=point(0,s*10,32);handPose=point(0,s*17,32)}
-      else if(pose===4){elbowPose=point(0,s*7,35);handPose=point(1,s*5,40+(s===1?Math.sin(poseTime*9)*5:0))}
-      else{elbowPose=point(3,s*7,28);handPose=point(6,s*1.4,33)}
-      limb(shoulder,elbowPose,4,kit);limb(elbowPose,handPose,3,skin);
-      if(pose===2)limb(handPose,{x:handPose.x,y:handPose.y-3},1,skin);
-      return;
+      let targetElbow:Point,targetHand:Point;
+      const pulse=Math.sin(poseTime*4+s*.2);
+      if(pose===0){
+        targetElbow=point(0,s*8,38-12*landing+rise);
+        targetHand=point(0,s*(7+6*landing),45-25*landing+rise+pulse);
+      }else if(pose===1){
+        targetElbow=point(-2,s*9,32+rise);targetHand=point(-2,s*14,36+rise+2*pulse);
+      }else if(pose===2){
+        targetElbow=point(0,s*6,39);targetHand=point(0,s*6,46+pulse*.5);
+      }else if(pose===3){
+        targetElbow=point(0,s*10,32+pulse);targetHand=point(0,s*17,32+1.5*pulse);
+      }else if(pose===4){
+        const pump=s===1?Math.sin(poseTime*9):0;
+        targetElbow=point(0,s*8,31+4*pump);targetHand=point(1,s*5,37+6*pump);
+      }else{
+        targetElbow=point(3,s*7,27);targetHand=point(4,s*1.4,32+pulse*.4);
+      }
+      const lift=pose===0?smooth(poseTime/.24):open;
+      elbow=mix(elbow,targetElbow,lift);hand=mix(hand,targetHand,lift);
+    }else if(player.cheering||player.dive>0){
+      elbow=point(1,s*7,37);hand=point(2,s*7,44+Math.sin(phase+s)*1.4);
     }
-    if(player.cheering || player.dive>0){
-      const reach=player.cheering?point(1,s*8,44+rise):point(3,s*6,43+rise);
-      const lifted=point(1,s*7,37+rise);
-      limb(shoulder,lifted,4,kit);limb(lifted,reach,3,skin);
-      if(player.keeper)oval(c,reach.x,reach.y,2.8,2.2,'#e8ebdc');
-      return;
+    const wrist=mix(elbow,hand,.82);
+    limb(shoulder,elbow,3.2,skin);limb(shoulder,mix(shoulder,elbow,.63),4,kit);
+    limb(elbow,wrist,2.45,skin);limb(wrist,hand,2.6,skin);
+    if(player.keeper)oval(c,hand.x,hand.y,2.4,1.9,'#e8ebdc');
+    if(pose===2&&open>.8)limb(hand,{x:hand.x,y:hand.y-2.6},1,skin);
+    if(pose===5&&open>.85){
+      const top={x:hand.x+s*1.6,y:hand.y-1.9};
+      limb(hand,top,1.1,skin);limb(top,{x:24,y:hand.y-.7},1,skin);
+      limb(hand,{x:24,y:hand.y+2.3},1,skin);
     }
-    limb(elbow,hand,2.7,skin);limb(shoulder,elbow,3.9,kit);
   }
   leg(sides[0]);leg(sides[1]);arm(sides[0]);
-  const torso=point(.6,0,28+rise);
+  const torso=point(.6,0,28+rise),waist=point(0,0,20+rise),neck=point(.8,0,35+rise);
+  limb(waist,point(.35,0,28+rise),8,kit);
+  limb(torso,neck,3.6,skin);
+  c.save();c.translate(torso.x,torso.y);c.rotate(Math.atan2(neck.x-waist.x,waist.y-neck.y));c.translate(-torso.x,-torso.y);
   const cloth=c.createLinearGradient(torso.x-6,0,torso.x+6,0);
   cloth.addColorStop(0,tint(kit,.68));cloth.addColorStop(.32,tint(kit,1.12));cloth.addColorStop(.62,tint(kit,1));cloth.addColorStop(1,tint(kit,.64));
   c.fillStyle=cloth;c.beginPath();c.moveTo(torso.x-5,torso.y-5);c.quadraticCurveTo(torso.x,torso.y-8,torso.x+5,torso.y-5);c.lineTo(torso.x+4,torso.y+8);c.lineTo(torso.x-4.5,torso.y+8);c.closePath();c.fill();
@@ -208,7 +246,7 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
   }
   if(sine<-.25){c.fillStyle=kit>0xdddd00?'#263342':'#fff2df';c.font='bold 7px monospace';c.textAlign='center';c.fillText(String(player.number),torso.x,torso.y+2)}
   else{c.fillStyle='#f2e6c9';c.fillRect(torso.x+1,torso.y-3,2,2)}
-  arm(sides[1]);
+  c.restore();arm(sides[1]);
   const face=point(1.5,0,38+rise);oval(c,face.x,face.y+1,3.8,4.7,tint(skin,.85));oval(c,face.x-.6,face.y,3.2,3.9,tint(skin,1.12));
   const hx=face.x-cosine*.7,hy=face.y-2,colour=tint(hair,1);
   oval(c,hx,hy,3.8,cut==='buzz'?1.25:2.2,colour);
@@ -226,6 +264,18 @@ export function makeSprite(player:Pick<Footballer,"side"|"profile"|"number"|"kee
     oval(c,hx+cosine,hy-1.1,cut==='part'?3:2.6,1.4,tint(hair,1.18));
   }
   if(sine>-.6){c.fillStyle=tint(skin,1.15);c.fillRect(face.x+cosine*2.8,face.y+.6,1.5,1.5)}
+  if(sine>-.15){
+    const fx=face.x+cosine*1.8;
+    c.fillStyle='#30221e';
+    for(const side of [-1,1]){
+      if(Math.abs(cosine)>.78&&side*cosine<0)continue;
+      c.fillRect(fx+side*1.35-.45,face.y+.6,.95,1);
+    }
+    if(sine>.45){
+      c.fillStyle=pose>=0||player.cheering?'#fff3dc':tint(skin,.66);
+      c.fillRect(fx-1,face.y+2.8,2,pose>=0?.85:.55);
+    }
+  }
   return canvas;
 }
 export class Broadcast {
@@ -267,26 +317,36 @@ export class Broadcast {
     ctx.restore();
   }
   celebrate(ctx:CanvasRenderingContext2D,hero:Footballer,mates:Footballer[],colours:number[],pose:number,time:number){
-    const w=ctx.canvas.width,h=584,zoom=2.7,focus=pitch(hero.x,hero.y);
-    const sx=Math.max(0,Math.min(width-w/zoom,focus.x-w/(2*zoom)));
+    const w=ctx.canvas.width,h=584,push=1-Math.exp(-time*1.3),zoom=2.45+.51*push,focus=pitch(hero.x,hero.y);
+    const sx=Math.max(0,Math.min(width-w/zoom,focus.x-w/(2*zoom)+14*(1-push)));
     const sy=Math.max(0,Math.min(height-h/zoom,focus.y-h*.68/zoom));
     ctx.save();ctx.imageSmoothingEnabled=false;
     ctx.drawImage(this.ground,sx,sy,w/zoom,h/zoom,0,0,w,h);
     const shade=ctx.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#08152266');shade.addColorStop(.55,'#08152200');shade.addColorStop(1,'#081522aa');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
-    const cx=w/2,cy=h*.69,scale=Math.min(4.3,w/180);
+    const cx=w/2,cy=h*.71,scale=Math.min(4.05+.65*push,w/180);
     for(const [i,p] of mates.entries()){
-      const walk=Math.min(1,time/1.3),x=cx+(i%2?-1:1)*(95+i*27)*(1.6-walk*.6),y=cy-18-i*6;
-      const sprite=makeSprite({...p,cheering:time>1.2},colours[p.side],Math.PI/2,time*10,false,time<1.2);
-      ctx.drawImage(sprite,x-24*scale*.65,y-51*scale*.65,48*scale*.65,56*scale*.65);
+      const delay=i*.26,t=Math.max(0,time-delay),walk=1-(1-Math.min(1,t/1.5))**2;
+      const x=cx+[-126,144,-209][i]*(1.95-walk*.95),y=cy-22-i*13-6*walk*Math.abs(Math.sin(5*t+i));
+      const sprite=makeSprite({...p,cheering:t>1.22},colours[p.side],Math.PI/2+(x<cx?-.42:.42),t*10,false,t<1.22,t>1.22?[4,3,2][i]:-1,t-1.22);
+      oval(ctx,x+4,y,8*scale,2.2*scale,'#10251c55');
+      ctx.drawImage(sprite,x-24*scale*.73,y-51*scale*.73,48*scale*.73,56*scale*.73);
     }
     const jump=pose===0&&time<.85?Math.sin(time/.85*Math.PI)*65:0;
-    const slide=pose===1?Math.min(1,time/1.25)*60-30:0;
-    const turn=pose===0&&time<.85?Math.PI/2+Math.PI*2*time/.85:Math.PI/2;
+    const slide=pose===1?40-100*(1-Math.min(1,time/1.35))**3:0;
+    const turn=pose===0&&time<.85?Math.PI/2+Math.PI*2*time/.85:pose===1?.87:Math.PI/2+Math.sin(time*2)*.1;
     const sprite=makeSprite({...hero,cheering:false},colours[hero.side],turn,0,false,false,pose,time);
     oval(ctx,cx+slide,cy,23*scale/2,7*scale/2,'#10251c77');
     ctx.drawImage(sprite,cx+slide-24*scale,cy-51*scale-jump,48*scale,56*scale);
-    ctx.fillStyle='#d6ff83';ctx.font='bold 16px Arial';ctx.textAlign='center';ctx.fillText('GOAL',cx,70);
-    ctx.fillStyle='#ffffff';ctx.font='bold 24px Arial';ctx.fillText('#'+hero.number+'  '+hero.profile.name,cx,104,w-50);
+    if(pose===1&&time<1.4){
+      for(let i=0;i<24;i++){
+        const age=(time*2.2+i*.13)%1;
+        ctx.fillStyle=i%2?'#88b64d':'#416433';
+        ctx.fillRect(cx+slide-age*(30+i*3),cy-10-35*Math.sin(age*Math.PI)*(i%5)/5,4,2);
+      }
+    }
+    // The match HUD already shows the scorer, number and minute.
+    const tail=Math.min(1,Math.max(0,(time-3.12)/.28));
+    if(tail){ctx.fillStyle='rgba(8,16,19,'+tail+')';ctx.fillRect(0,0,w,h)}
     ctx.restore();
   }
   render(ctx:CanvasRenderingContext2D,players:Footballer[],ball:Point & {z:number},owner:Footballer|null,selected:Footballer,colors:number[],charge:number,dt:number,marker:Point|null=null,guest?:Footballer,guestCharge=0,next:Footballer|null=null,guestNext:Footballer|null=null,tracking:Point=ball){
@@ -310,11 +370,23 @@ export class Broadcast {
       const pos=pitch(p.x,p.y),scale=.62+p.y*.0035;
       oval(ctx,pos.x+5,pos.y,10*scale,3.2*scale,'#152b2680');
       if(p===selected||p===guest){ctx.strokeStyle=p===guest?'#54dbff':'#e6ff93';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(pos.x,pos.y,11*scale,3.6*scale,0,0,Math.PI*2);ctx.stroke()}
-      const dir=(Math.round(p.heading/(Math.PI/4))+8)%8,frame=p.moving?Math.floor(p.stride)%8:0;
+      const prev=p.visualHeading??p.heading;
+      const delta=Math.atan2(Math.sin(p.heading-prev),Math.cos(p.heading-prev));
+      p.visualHeading=prev+delta*(1-Math.exp(-24*dt));
+      const dir=(Math.round(p.visualHeading*8/Math.PI)%16+16)%16;
+      const frame=p.moving?Math.floor(p.stride*2)%16:0;
+      const lean=Math.round((p.lean??0)*2)/2;
+      const strike=p.strike>0?Math.ceil(p.strike*20):0;
       const kit=p.keeper?(p.side===0?0xe5a72f:0x46c9b9):colors[p.side];
-      const key=[p.profile.name,p.side,p.number,kit,dir,frame,+p.moving,+(p.strike>0),+p.cheering,+(p.dive>0)].join('/');
+      const armsUp=p.cheering||(p.keeper&&p.jump>0);
+      const key=[p.profile.name,p.side,p.number,kit,dir,frame,+p.moving,strike,lean,+armsUp,+(p.dive>0)].join('/');
       let sprite=this.sprites.get(key);
-      if(!sprite){sprite=makeSprite(p,kit,dir*Math.PI/4,frame*Math.PI/4,p.strike>0,p.moving);this.sprites.set(key,sprite)}
+      if(!sprite){
+        const follow=[0,.15,.48,.84,1,.66,.34][strike]??0;
+        sprite=makeSprite(armsUp?{...p,cheering:true}:p,kit,dir*Math.PI/8,frame*Math.PI/8,strike>0,p.moving,-1,0,lean,follow);
+        if(this.sprites.size>=2048)this.sprites.delete(this.sprites.keys().next().value!);
+        this.sprites.set(key,sprite);
+      }
       ctx.save();
       if(p.dive>0){
         const stretch=Math.min(1,(.63-p.dive)*6,p.dive*5);

@@ -8,15 +8,16 @@ const compile = source => ts.transpileModule(source, {
 }).outputText;
 require.extensions['.ts'] = (module, file) => module._compile(compile(fs.readFileSync(file, 'utf8')), file);
 const element = { addEventListener() {}, dispatchEvent() {}, querySelectorAll() { return []; },
-  classList: { contains() { return false; } }, style: {}, hidden: false };
+  classList: { toggle() {}, contains() { return false; } }, style: {}, hidden: false };
+const hud=new Map();
 const context = {
   console, Math, Set, Array, Number, String, Event: class {},
-  document: { getElementById() { return { ...element }; }, querySelectorAll() { return []; }, documentElement: element },
+  document: { getElementById(id) { if(!hud.has(id))hud.set(id,{ ...element });return hud.get(id); }, querySelectorAll() { return []; }, documentElement: element },
   window: element, navigator: { getGamepads() { return []; } },
   Phaser: { Scene: class {}, Math: { Clamp: (value, min, max) => Math.max(min, Math.min(max, value)) } },
   StadiumAudio: class { play() {} ambience() {} }, Broadcast: class { sprites=new Map();ground={width:2840};celebrate() {} },
   MatchMenu: class { box = { open: false }; },
-  lobby: { multiplayer: true, poll() {}, pads: [] }, readController: pad => pad, paintCard() {}, crests: []
+  lobby: { multiplayer: true, poll() {}, pads: [], sides:[0,1] }, readController: pad => pad, paintCard() {}, crests: []
 };
 for (const file of ['squads', 'football', 'matchday', 'shape', 'movement', 'formation', 'keeper-contact', 'discipline']) {
   Object.assign(context, require('./' + file + '.ts'));
@@ -144,7 +145,11 @@ for(const dir of [1,-1]){
 }
 {
   const match=fixture(),offender=match.players[12],victim=match.selected;
+  match.names=['AC Milan','Inter'];
   match.commitFoul(offender,victim,true,false);
+  assert.equal(hud.get('disciplineBanner').hidden,false);
+  assert.ok(hud.get('bookingPlayer').textContent.includes(offender.profile.name));
+  assert.ok(hud.get('bookingTeam').textContent.includes('Inter'));
   assert.equal(offender.record.yellowCards,1);assert.equal(match.dead.label,'Free kick');
   match.dead.delay=0;match.shootOrPoke(0);match.shoot(0);
   assert.equal(match.dead,null);assert.equal(match.shot,true);assert.equal(match.owner,null);
@@ -228,3 +233,163 @@ for(const side of [0,1])for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]){
   match.controlledTouch(defender,defender,.016);assert.equal(match.dribbleTouch,null,'a turnover cancels the old controlled touch');
 }
 console.log('Flicks retain possession in all directions for both players, preserve shooting, and remain tackleable.');
+
+// A tired player's first step may be smaller than 0.001 pitch units at high refresh
+// rates. Test distance over time, including when control passes between AI and a seat.
+for (const fps of [60,120,240,360]) {
+  const match=fixture(), runner=match.players[10];
+  runner.record.stamina=10;
+  runner.x=20;runner.y=32;runner.bx=45;runner.by=32;
+  match.owner=match.players[20];
+  match.owner.x=80;match.owner.y=32;
+  match.ball.x=80;match.ball.y=32;
+  const runHalfSecond=()=>{
+    const before=runner.x;
+    for(let i=0;i<fps/2;i++)match.update(0,1000/fps);
+    return runner.x-before;
+  };
+  assert.ok(runHalfSecond()>1, 'tired AI runner must accelerate at '+fps+' Hz');
+  match.mark(runner);
+  match.update(0,1000/fps);
+  match.keys.add('KeyD');
+  assert.ok(runHalfSecond()>2.5,'a tired runner must restart after switching at '+fps+' Hz');
+  match.keys.clear();
+  match.update(0,1000/fps);
+  match.mark(match.players[8]);
+  assert.ok(runHalfSecond()>1,'returning to AI must not freeze the runner at '+fps+' Hz');
+}
+{
+  const match=fixture(), dismissed=match.players[6];
+  dismissed.record.status='Sent off';
+  match.owner=null;
+  match.ball={x:dismissed.x,y:dismissed.y,vx:12,vy:0,z:0,vz:0};
+  match.update(0,1000/60);
+  assert.equal(match.owner,null,'a dismissed player cannot trap the ball off screen');
+}
+console.log('Tired AI and manual movement at 60–360 Hz, control handoffs and dismissed-player collisions passed.');
+
+// Simulate the full clock with human and computer opponents. Check movement
+// over a time window as well as valid coordinates on every open-play frame.
+function playMatch(fps,club,multi){
+  const match=fixture(),pad={index:0,id:'Test',axes:[1,0,0,0],buttons:[]};
+  context.lobby.multiplayer=multi;
+  context.lobby.pads=multi?[null,0]:[null,null];
+  context.navigator.getGamepads=()=>multi?[pad]:[];
+  match.sheets=[new context.TeamSheet(club,false),new context.TeamSheet(club+1,false)];
+  match.menu.open=reason=>{match.menu.reason=reason;match.menu.box.open=true};
+  match.menu.close=()=>match.menu.box.open=false;
+  let checked=0,last=0,seed=23;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  context.Math=Object.create(Math);context.Math.random=random;
+  const move=match.move.bind(match);
+  const slow=new Map();
+  match.move=(p,x,y,speed,dt)=>{
+    const sx=p.x,sy=p.y;
+    move(p,x,y,speed,dt);
+    if(match.dead||match.celebration||Math.hypot(x,y)<.11||sx<-13.6||sx>113.6||sy<-7.6||sy>71.6)return;
+    const travel=Math.hypot(p.x-sx,p.y-sy);
+    if(match.isSelected(p))checked++;
+    const n=travel/dt<.4?(slow.get(p)||0)+1:0;
+    slow.set(p,n);
+    assert.ok(n<fps*.4,'Stalled runner at '+fps+' Hz: '+p.profile.name);
+  };
+  match.restart(0);
+  for(let frame=0;frame<fps*800&&match.active;frame++){
+    const t=frame/fps;
+    if(match.menu.box.open&&match.menu.reason==='interval'){
+      match.menu.close();match.half=2;match.lastAttack=null;match.restart(1);
+    }
+    if(match.dead&&match.human(match.dead.side)&&match.dead.delay<0){
+      const side=match.dead.side;
+      if(match.dead.label==='Penalty'){match.shootOrPoke(side);match.shoot(side)}else match.pass(side);
+    }
+    if(!match.celebration&&!match.dead&&!match.kickoffDelay&&t>=last){
+      last=t+.8;const p=match.selected;
+      match.keys.clear();match.keys.add(p.x>88?'KeyA':p.x<14?'KeyD':random()>.5?'KeyD':'KeyA');
+      match.keys.add(p.y>32?'KeyW':'KeyS');match.keys.add('ShiftLeft');
+      pad.axes=[match.seats[1].selected.x>50?-1:1,match.seats[1].selected.y>32?-1:1,0,0];
+      for(const side of multi?[0,1]:[0]){
+        if(match.owner?.side===side){
+          if(random()<.6)match.pass(side);
+          else if(random()<.6)match.takeShot(match.owner,{x:match.direction(side),y:0},.58);
+          else match.skillMove(side,0,1);
+        }else if(random()<.6)match.switchPlayer(side);
+        else match.tackle(match.seats[side].selected,random()<.4?'slide':'poke');
+      }
+    }
+    match.update(0,1000/fps);
+    for(const p of match.onPitch())assert.ok(Number.isFinite(p.x+p.y+p.record.stamina+p.record.fitnessLimit+p.stride+p.runSpeed));
+    if(match.owner)assert.ok(match.onPitch().includes(match.owner));
+  }
+  assert.equal(match.menu.reason,'full');
+  assert.ok(checked>fps*150);
+  console.log('Full match passed', {fps,club,multi,seconds:match.timePlayed,movementFrames:checked});
+}
+if(process.argv.includes('--full'))for(const args of [[60,0,false],[120,2,true],[240,0,true]])playMatch(...args);
+
+// Hold position, power, fatigue, target, and error samples constant across profiles.
+{
+  const all=context.clubs.flatMap(team=>team.squad);
+  function sample(name){
+    const p=all.find(p=>p.name===name);
+    const shot=context.shotSpeed(p.shooting,p.shooting,.5);
+    const start={x:94,y:32},end={x:114,y:32},aim={x:1,y:.4};
+    const pass=context.delivery(start,end,p.passing,.5,0,.5);
+    const angle=roll=>{
+      const v=context.shotVector(start,1,aim,end,p.shooting,0,roll);
+      return Math.atan2(v.y,v.x)*180/Math.PI;
+    };
+    const maxPassError=context.delivery(start,end,p.passing,.5,0,1);
+    const sprint=context.running(p.pace,100,p.dribbling,false).speed*16;
+    return {name,sprint,shot,pass:pass.speed,shotDeviation:(angle(1)-angle(0))/2,
+      passDeviation:20*maxPassError.y/maxPassError.x};
+  }
+  const [striker,defender,creator,winger]=['Erling Haaland','Harry Maguire','Bruno Fernandes','Rafael Leão'].map(sample);
+  assert.ok(striker.shot>defender.shot*1.3&&striker.shot<52);
+  assert.ok(striker.shotDeviation<defender.shotDeviation*.4);
+  assert.ok(creator.pass>striker.pass*1.1&&creator.pass<35);
+  assert.ok(creator.passDeviation<striker.passDeviation*.55);
+  assert.ok(winger.sprint>defender.sprint*1.3);
+  console.table([striker,defender,creator,winger].map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='number'?+v.toFixed(2):v]))));
+}
+
+// Use actual flight updates. Test the same interception point for both shooting
+// directions, a pass, an opposing block, and a genuine loose-ball rebound.
+for(const side of [0,1]){
+  function flight(){
+    const match=fixture(),dir=match.direction(side),p=match.seats[side].selected;
+    for(const q of match.players){q.x=20;q.y=60}
+    p.x=50;p.y=32;match.ball={x:50,y:32,z:0,vx:0,vy:0,vz:0};match.owner=p;
+    const mate=match.players[side*11+7],opponent=match.players[(1-side)*11+3];
+    mate.x=50+dir*1.25;mate.y=32;
+    return {match,dir,p,mate,opponent};
+  }
+  {
+    const {match,dir,p}=flight();
+    match.takeShot(p,{x:dir,y:0},.5);
+    for(let i=0;i<6;i++)match.update(0,1000/60);
+    assert.equal(match.owner,null);
+    assert.equal(match.shotFrom,p);
+    assert.ok((match.ball.x-50)*dir>3);
+  }
+  {
+    const {match,dir,p,opponent}=flight();
+    opponent.x=50+dir*1.4;opponent.y=32;
+    match.takeShot(p,{x:dir,y:0},.5);match.update(0,1000/60);
+    assert.equal(match.owner,opponent);
+  }
+  {
+    const {match,p,mate}=flight();
+    match.deliver(p,mate,.4);match.update(0,1000/60);
+    assert.equal(match.owner,mate);
+  }
+  {
+    const {match,dir,p,mate}=flight();
+    const keeper=match.players[(1-side)*11];keeper.x=50+dir*.65;keeper.y=32;
+    match.takeShot(p,{x:dir,y:0},.5);match.ball.z=1;match.update(0,1000/60);
+    assert.equal(keeper.record.saves,1);assert.equal(match.shotFrom,null);
+    mate.x=match.ball.x;mate.y=match.ball.y;match.ball.z=0;
+    match.update(0,1000/60);assert.equal(match.owner,mate,'parried shots remain playable');
+  }
+}
+console.log('Both directions: no teammate trapping a shot, normal pass reception, blocks and rebounds passed.');

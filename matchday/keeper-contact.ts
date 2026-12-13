@@ -1,5 +1,5 @@
 type Point3 = { x:number, y:number, z:number };
-type Keeper = { x:number, y:number, dive:number, diveDir:number, diveHeight?:number };
+type Keeper = { x:number, y:number, dive:number, diveDir:number, diveHeight?:number, jump?:number };
 
 // Intersect the actual ball flight segment with an ellipsoid. Radii include the ball radius.
 // Return the first contact time so a save cannot happen after the ball crosses the goal line.
@@ -19,7 +19,11 @@ export function keeperContact(start:Point3,end:Point3,keeper:Keeper):number|null
   const height=keeper.diveHeight??.75;
   const centre={x:keeper.x,y:keeper.y+keeper.diveDir*stretch*.42,z:1+(Math.max(.4,height-.65)-1)*stretch};
   const body=intersect(start,end,centre,{x:.46,y:.58+stretch*.27,z:1.06-stretch*.52});
-  if(stretch<.25)return body;
+  if(stretch<.25){
+    if(!keeper.jump||keeper.jump>.39||keeper.jump<.07)return body;
+    const high=intersect(start,end,{x:keeper.x,y:keeper.y,z:1.92+.43*Math.sin(keeper.jump/.44*Math.PI)},{x:.31,y:.34,z:.34});
+    return high===null?body:body===null?high:Math.min(body,high);
+  }
   const gloves={x:keeper.x,y:keeper.y+keeper.diveDir*stretch*1.35,z:1.6+(height-1.6)*stretch};
   const hand=intersect(start,end,gloves,{x:.32,y:.34,z:.34});
   if(body===null)return hand;
